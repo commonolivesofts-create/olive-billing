@@ -1,7 +1,10 @@
+
 import express from "express";
 
 import { requestIdMiddleware } from "./middleware/request-id.js";
 import { requestLogger } from "./middleware/request-logger.js";
+import { securityHeaders } from "./middleware/security-headers.js";
+import { apiRateLimiter } from "./middleware/rate-limit.js";
 import { notFound } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
@@ -12,6 +15,10 @@ app.disable("x-powered-by");
 app.use(requestIdMiddleware);
 
 app.use(requestLogger);
+
+app.use(securityHeaders);
+
+app.use("/api/v1", apiRateLimiter);
 
 app.use(
   "/api/v1",

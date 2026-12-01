@@ -1,6 +1,12 @@
 import { Link, Route, Routes } from "react-router";
 
 import App from "../App";
+import AppFooter from "../components/common/AppFooter";
+import AppHeader from "../components/common/AppHeader";
+import HorizontalNav from "../components/common/HorizontalNav";
+import MobileNav from "../components/common/MobileNav";
+import AppLayout from "../layouts/AppLayout";
+
 import { ROUTE_PATHS } from "./routePaths";
 
 function NotFoundPage() {
@@ -34,7 +40,22 @@ function NotFoundPage() {
 export default function AppRoutes() {
   return (
     <Routes>
-      <Route path={ROUTE_PATHS.HOME} element={<App />} />
+      <Route
+        path={ROUTE_PATHS.HOME}
+        element={
+          <AppLayout
+            header={
+              <AppHeader
+                navigation={<HorizontalNav />}
+                mobileNavigation={<MobileNav />}
+              />
+            }
+            footer={<AppFooter />}
+          >
+            <App />
+          </AppLayout>
+        }
+      />
 
       <Route path={ROUTE_PATHS.NOT_FOUND} element={<NotFoundPage />} />
     </Routes>

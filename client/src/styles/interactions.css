@@ -1,0 +1,217 @@
+/*
+ * ITSAZZ Design System
+ * Shared interaction and validation styles.
+ */
+
+@layer base {
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible {
+    outline: var(--ui-focus-width) solid var(--ui-focus-color);
+
+    outline-offset: var(--ui-focus-offset);
+  }
+}
+
+@layer components {
+  /* ========================================
+     PRIMARY AND SECONDARY ACTIONS
+     ======================================== */
+
+  .ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: calc(var(--spacing) * 2);
+
+    min-height: var(--spacing-control);
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+
+    border: var(--ui-border-width) solid transparent;
+    border-radius: var(--radius-control);
+
+    font-family: inherit;
+    font-size: var(--text-input);
+    line-height: var(--text-input--line-height);
+    font-weight: var(--font-weight-medium);
+
+    text-align: center;
+    text-decoration: none;
+
+    cursor: pointer;
+
+    transition-property: background-color, border-color, color;
+
+    transition-duration: var(--ui-transition-duration);
+  }
+
+  .ui-button-primary {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+    border-color: var(--color-primary);
+  }
+
+  .ui-button-secondary {
+    background-color: var(--color-surface);
+    color: var(--color-primary);
+    border-color: var(--ui-control-border);
+  }
+
+  @media (hover: hover) {
+    .ui-button-primary:not(:disabled):not([aria-disabled="true"]):hover {
+      background-color: var(--ui-hover-background);
+      border-color: var(--ui-hover-background);
+    }
+
+    .ui-button-secondary:not(:disabled):not([aria-disabled="true"]):hover {
+      background-color: var(--color-canvas);
+      border-color: var(--color-primary);
+    }
+  }
+
+  .ui-button:disabled,
+  .ui-button[aria-disabled="true"] {
+    background-color: var(--ui-disabled-background);
+    color: var(--ui-disabled-text);
+    border-color: var(--ui-control-border);
+    cursor: not-allowed;
+  }
+
+  /* ========================================
+     FORM CONTROL STYLES
+     ======================================== */
+
+  .ui-control {
+    display: block;
+
+    width: 100%;
+    min-width: 0;
+    min-height: var(--spacing-control);
+
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+
+    border: var(--ui-border-width) solid var(--ui-control-border);
+
+    border-radius: var(--radius-control);
+
+    font-family: inherit;
+    font-size: var(--text-input);
+    line-height: var(--text-input--line-height);
+
+    transition-property: background-color, border-color, color;
+
+    transition-duration: var(--ui-transition-duration);
+  }
+
+  .ui-control::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .ui-control:not(:disabled):not([aria-disabled="true"]):not(
+        [aria-invalid="true"]
+      ):hover {
+      border-color: var(--color-primary);
+    }
+  }
+
+  .ui-control:focus-visible {
+    border-color: var(--color-primary);
+  }
+
+  .ui-control:disabled,
+  .ui-control[aria-disabled="true"] {
+    background-color: var(--ui-disabled-background);
+    color: var(--ui-disabled-text);
+    cursor: not-allowed;
+  }
+
+  .ui-control[readonly] {
+    background-color: var(--color-canvas);
+  }
+
+  .ui-control[aria-invalid="true"] {
+    border-color: var(--ui-invalid-border);
+  }
+
+  .ui-control[aria-invalid="true"]:focus-visible {
+    outline-color: var(--color-error);
+  }
+
+  /* ========================================
+     LABELS AND VALIDATION MESSAGES
+     ======================================== */
+
+  .ui-label {
+    display: block;
+
+    margin-bottom: var(--spacing);
+
+    color: var(--color-ink);
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .ui-required {
+    color: var(--color-error);
+  }
+
+  .ui-field-error,
+  .ui-field-warning,
+  .ui-field-success {
+    margin-top: var(--spacing);
+
+    font-size: var(--text-support);
+    line-height: var(--text-support--line-height);
+  }
+
+  .ui-field-error {
+    color: var(--color-error);
+  }
+
+  .ui-field-warning {
+    color: var(--color-warning);
+  }
+
+  .ui-field-success {
+    color: var(--color-success);
+  }
+
+  /* ========================================
+     RESPONSIVE TOUCH TARGETS
+     ======================================== */
+
+  @media (max-width: 767px), (pointer: coarse) {
+    .ui-button,
+    .ui-control {
+      min-height: var(--spacing-touch-target);
+    }
+
+    .ui-control {
+      font-size: var(--text-section-title);
+    }
+  }
+
+  /* ========================================
+     REDUCED MOTION PREFERENCE
+     ======================================== */
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-button,
+    .ui-control {
+      transition: none;
+    }
+  }
+}

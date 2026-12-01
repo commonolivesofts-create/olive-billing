@@ -1,0 +1,135 @@
+/*
+ * ITSAZZ Design System
+ * Global typography, base styles and responsive standards.
+ */
+
+@layer base {
+  html {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-width: 0;
+    min-height: 100vh;
+    margin: 0;
+
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+
+    font-family: var(--font-sans);
+    font-size: var(--text-input);
+    line-height: 1.5;
+    font-weight: var(--font-weight-normal);
+
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  h1 {
+    font-size: var(--text-page-title);
+    line-height: var(--text-page-title--line-height);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  h2,
+  h3 {
+    font-size: var(--text-section-title);
+    line-height: var(--text-section-title--line-height);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  label,
+  th,
+  td {
+    font-size: var(--text-label);
+    line-height: var(--text-label--line-height);
+  }
+
+  small {
+    font-size: var(--text-support);
+    line-height: var(--text-support--line-height);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    font-size: var(--text-input);
+    line-height: var(--text-input--line-height);
+  }
+
+  button,
+  select {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  img,
+  svg,
+  video {
+    max-width: 100%;
+  }
+
+  ::selection {
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+  }
+}
+
+/* Shared responsive layout standards */
+
+@layer components {
+  .ui-page {
+    width: 100%;
+    min-width: 0;
+    padding: var(--spacing-page-compact);
+  }
+
+  .ui-panel {
+    min-width: 0;
+    background-color: var(--color-surface);
+    border: var(--ui-border-width) solid var(--color-border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .ui-page-title {
+    font-size: var(--text-page-title);
+    line-height: var(--text-page-title--line-height);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-ink);
+  }
+
+  .ui-section-title {
+    font-size: var(--text-section-title);
+    line-height: var(--text-section-title--line-height);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-ink);
+  }
+
+  .ui-numeric {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  @media (min-width: 768px) {
+    .ui-page {
+      padding: var(--spacing-page);
+    }
+  }
+}

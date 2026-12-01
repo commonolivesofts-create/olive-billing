@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ErrorRequestHandler } from "express";
 
+import { logger } from "../config/logger.js";
 import { ERROR_CODES } from "../constants/error-codes.js";
 import { AppError } from "../utils/app-error.js";
 import { sendError } from "../utils/api-response.js";
@@ -125,7 +126,13 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
-  console.error("Unexpected application error.", { requestId });
+  logger.error(
+    {
+      requestId,
+      errorCode: ERROR_CODES.INTERNAL_ERROR,
+    },
+    "Unexpected application error.",
+  );
 
   sendError(
     res,

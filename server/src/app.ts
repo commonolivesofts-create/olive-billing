@@ -1,6 +1,7 @@
 import express from "express";
-import { randomUUID } from "node:crypto";
 
+import { requestIdMiddleware } from "./middleware/request-id.js";
+import { requestLogger } from "./middleware/request-logger.js";
 import { notFound } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
@@ -8,15 +9,9 @@ const app = express();
 
 app.disable("x-powered-by");
 
-app.use((_req, res, next) => {
-  const requestId = randomUUID();
+app.use(requestIdMiddleware);
 
-  res.locals.requestId = requestId;
-
-  res.setHeader("X-Request-Id", requestId);
-
-  next();
-});
+app.use(requestLogger);
 
 app.use(
   "/api/v1",

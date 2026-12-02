@@ -1,4 +1,3 @@
-
 import express from "express";
 
 import { requestIdMiddleware } from "./middleware/request-id.js";
@@ -7,6 +6,8 @@ import { securityHeaders } from "./middleware/security-headers.js";
 import { apiRateLimiter } from "./middleware/rate-limit.js";
 import { notFound } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
+
+import systemRouter from "./modules/system/system.routes.js";
 
 const app = express();
 
@@ -28,7 +29,10 @@ app.use(
   }),
 );
 
-// Application API routes will be registered here
+// System API routes
+app.use("/api/v1", systemRouter);
+
+// Additional application API routes will be registered here
 // as their respective modules are implemented.
 
 app.use(notFound);

@@ -1,0 +1,319 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { apiGet, apiRequest, apiRequestNoContent } from "../api/client";
+
+import { clearCsrfToken, setCsrfToken } from "../api/csrf";
+
+const schema = z.object({
+  status: z.literal("healthy"),
+});
+
+function successResponse() {
+  return Response.json({
+    success: true,
+    message: "OK",
+    data: { status: "healthy" },
+    requestId: "fixture-request-001",
+  });
+}
+
+afterEach(() => {
+  clearCsrfToken();
+  vi.useRealTimers();
+});
+
+describe("Centralized API client", () => {
+  it("validates a successful response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(successResponse()));
+
+    const result = await apiGet("/health", schema);
+
+    expect(result.data).toEqual({ status: "healthy" });
+    expect(result.status).toBe(200);
+    expect(result.requestId).toBe("fixture-request-001");
+  });
+
+  it("uses relative endpoints and encodes query parameters", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(successResponse());
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiGet("/health", schema, {
+      query: {
+        search: "A & B",
+        page: 1,
+        active: false,
+        omitted: null,
+        missing: undefined,
+      },
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/health?search=A+%26+B&page=1&active=false",
+      expect.objectContaining({
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+      }),
+    );
+  });
+
+  it.each([
+    "https://example.com/health",
+    "/../health",
+    "//health",
+    "/health?invalid=true",
+    "/%2e%2e/health",
+  ])("rejects unsafe endpoint %s", async (path) => {
+    const fetchMock = vi.fn();
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiGet(path, schema)).rejects.toMatchObject({
+      kind: "configuration",
+      code: "INVALID_ENDPOINT",
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([0, -1, Infinity, 1.5])(
+    "rejects invalid timeout %s",
+    async (timeoutMs) => {
+      await expect(
+        apiGet("/health", schema, { timeoutMs }),
+      ).rejects.toMatchObject({
+        kind: "configuration",
+        code: "INVALID_TIMEOUT",
+      });
+    },
+  );
+
+  it("rejects a GET request body", async () => {
+    await expect(
+      apiRequest("/health", schema, {
+        method: "GET",
+        body: { value: 1 },
+      }),
+    ).rejects.toMatchObject({
+      kind: "configuration",
+      code: "INVALID_REQUEST",
+    });
+  });
+
+  it("preserves mutation headers and decimal strings", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 204,
+        headers: {
+          "X-Request-Id": "fixture-204",
+          ETag: '"version-2"',
+        },
+      }),
+    );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    setCsrfToken("csrf-fixture-value");
+
+    const result = await apiRequestNoContent("/fixture", {
+      method: "POST",
+      body: {
+        amount: "9007199254740993.123456",
+        id: "900719925474099312345",
+      },
+      idempotencyKey: "fixture-idempotency",
+      ifMatch: '"version-1"',
+    });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    const headers = new Headers(options.headers);
+
+    expect(url).toBe("/api/v1/fixture");
+    expect(options.credentials).toBe("same-origin");
+    expect(headers.get("X-CSRF-Token")).toBe("csrf-fixture-value");
+    expect(headers.get("Idempotency-Key")).toBe("fixture-idempotency");
+    expect(headers.get("If-Match")).toBe('"version-1"');
+    expect(headers.get("Content-Type")).toBe("application/json");
+
+    expect(JSON.parse(options.body)).toEqual({
+      amount: "9007199254740993.123456",
+      id: "900719925474099312345",
+    });
+
+    expect(result.status).toBe(204);
+    expect(result.data).toBeUndefined();
+    expect(result.requestId).toBe("fixture-204");
+    expect(result.etag).toBe('"version-2"');
+  });
+
+  it("does not send CSRF headers with GET requests", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(successResponse());
+
+    vi.stubGlobal("fetch", fetchMock);
+    setCsrfToken("csrf-fixture-value");
+
+    await apiGet("/health", schema);
+
+    const headers = new Headers(fetchMock.mock.calls[0][1].headers);
+
+    expect(headers.has("X-CSRF-Token")).toBe(false);
+  });
+
+  it("rejects an unexpected empty response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
+    );
+
+    await expect(apiGet("/health", schema)).rejects.toMatchObject({
+      kind: "invalid-response",
+      status: 204,
+    });
+  });
+
+  it("rejects non-JSON responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("<html>Invalid response</html>", {
+          headers: { "Content-Type": "text/html" },
+        }),
+      ),
+    );
+
+    await expect(apiGet("/health", schema)).rejects.toMatchObject({
+      kind: "invalid-response",
+    });
+  });
+
+  it("rejects malformed JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("{invalid", {
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    await expect(apiGet("/health", schema)).rejects.toMatchObject({
+      kind: "invalid-response",
+    });
+  });
+
+  it("rejects an incorrect response schema", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          success: true,
+          message: "OK",
+          data: { status: "unexpected" },
+          requestId: "fixture-request-002",
+        }),
+      ),
+    );
+
+    await expect(apiGet("/health", schema)).rejects.toMatchObject({
+      kind: "invalid-response",
+    });
+  });
+
+  it("returns safe HTTP errors and retry metadata", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            success: false,
+            message: "Internal diagnostic fixture",
+            data: null,
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              details: [],
+            },
+            requestId: "fixture-error-001",
+          },
+          {
+            status: 503,
+            headers: { "Retry-After": "10" },
+          },
+        ),
+      ),
+    );
+
+    await expect(apiGet("/health", schema)).rejects.toMatchObject({
+      kind: "http",
+      status: 503,
+      code: "SERVICE_UNAVAILABLE",
+      message: "The service is temporarily unavailable.",
+      requestId: "fixture-error-001",
+      retryAfterMs: 10000,
+    });
+  });
+
+  it("handles network failures safely", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new TypeError("Network fixture")),
+    );
+
+    await expect(apiGet("/health", schema)).rejects.toMatchObject({
+      kind: "network",
+      message: "Unable to connect to the service.",
+    });
+  });
+
+  it("handles request cancellation", async () => {
+    const controller = new AbortController();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, options: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          options.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        });
+      }),
+    );
+
+    const request = apiGet("/health", schema, {
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    await expect(request).rejects.toMatchObject({
+      kind: "cancelled",
+      code: "REQUEST_CANCELLED",
+    });
+  });
+
+  it("handles request timeouts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, options: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          options.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true },
+          );
+        });
+      }),
+    );
+
+    await expect(
+      apiGet("/health", schema, { timeoutMs: 20 }),
+    ).rejects.toMatchObject({
+      kind: "timeout",
+      code: "REQUEST_TIMEOUT",
+    });
+  });
+});

@@ -130,6 +130,8 @@ export async function apiRequest<T>(
 
   let status: number | undefined;
 
+  let retryAfterMs: number | null = null;
+
   const cancelRequest = () => {
     if (!controller.signal.aborted) {
       abortKind = "cancelled";
@@ -167,7 +169,7 @@ export async function apiRequest<T>(
 
     const etag = response.headers.get("ETag");
 
-    const retryAfterMs = parseRetryAfter(response.headers.get("Retry-After"));
+    retryAfterMs = parseRetryAfter(response.headers.get("Retry-After"));
 
     if (status === 204) {
       const parsed = dataSchema.safeParse(undefined);
@@ -300,6 +302,7 @@ export async function apiRequest<T>(
         status,
         requestId,
         code: "REQUEST_TIMEOUT",
+        retryAfterMs,
       });
     }
 
@@ -309,6 +312,7 @@ export async function apiRequest<T>(
       status,
       requestId,
       code: "NETWORK_ERROR",
+      retryAfterMs,
     });
   } finally {
     clearTimeout(timeout);

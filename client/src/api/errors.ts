@@ -115,7 +115,22 @@ export function parseRetryAfter(
     return Number.isSafeInteger(milliseconds) ? milliseconds : null;
   }
 
+  if (
+    !/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(
+      normalized,
+    )
+  ) {
+    return null;
+  }
+
   const timestamp = Date.parse(normalized);
+
+  if (
+    !Number.isFinite(timestamp) ||
+    new Date(timestamp).toUTCString() !== normalized
+  ) {
+    return null;
+  }
 
   return Number.isFinite(timestamp) ? Math.max(0, timestamp - now) : null;
 }
@@ -140,7 +155,9 @@ export function isRetryableReadError(error: unknown): boolean {
   }
 
   if (error.kind === "network" || error.kind === "timeout") {
-    return true;
+    return (
+      error.status === null || [200, 500, 502, 503, 504].includes(error.status)
+    );
   }
 
   return (

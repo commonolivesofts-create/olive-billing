@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import Dialog from "./Dialog";
 import Button from "./Button";
@@ -37,11 +37,15 @@ export default function ConfirmDialog({
   const busy = loading || isProcessing;
   const destructive = variant === "destructive";
 
-  useEffect(() => {
+  const [previousOpen, setPreviousOpen] = useState(open);
+
+  if (previousOpen !== open) {
+    setPreviousOpen(open);
+
     if (!open) {
       setError(null);
     }
-  }, [open]);
+  }
 
   async function handleConfirm() {
     if (!open || loading || confirmationLock.current) {

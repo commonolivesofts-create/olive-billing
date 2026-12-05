@@ -1,0 +1,67 @@
+import { ROUTE_PATHS } from "./routePaths";
+
+export type NavigationItem = Readonly<{
+  id: string;
+  label: string;
+}> &
+  (
+    | Readonly<{
+        enabled: true;
+        path: string;
+      }>
+    | Readonly<{
+        enabled: false;
+        path: null;
+      }>
+  );
+
+export const NAVIGATION_ITEMS = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    path: ROUTE_PATHS.HOME,
+    enabled: true,
+  },
+  {
+    id: "customers",
+    label: "Customers",
+    path: null,
+    enabled: false,
+  },
+  {
+    id: "invoices",
+    label: "Invoices",
+    path: null,
+    enabled: false,
+  },
+  {
+    id: "billing-plans",
+    label: "Billing Plans",
+    path: null,
+    enabled: false,
+  },
+  {
+    id: "payments",
+    label: "Payments",
+    path: null,
+    enabled: false,
+  },
+  {
+    id: "masters",
+    label: "Masters",
+    path: null,
+    enabled: false,
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    path: null,
+    enabled: false,
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    path: null,
+    enabled: false,
+  },
+] as const satisfies readonly NavigationItem[];

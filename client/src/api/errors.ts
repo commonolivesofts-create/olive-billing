@@ -155,14 +155,12 @@ export function isRetryableReadError(error: unknown): boolean {
   }
 
   if (error.kind === "network" || error.kind === "timeout") {
-    return (
-      error.status === null || [200, 500, 502, 503, 504].includes(error.status)
-    );
+    return error.status === null || [200, 502, 503, 504].includes(error.status);
   }
 
   return (
     error.kind === "http" &&
     error.status !== null &&
-    [500, 502, 503, 504].includes(error.status)
+    [502, 503, 504].includes(error.status)
   );
 }

@@ -146,21 +146,18 @@ describe("Safe API errors", () => {
 });
 
 describe("API retry policy", () => {
-  it.each([500, 502, 503, 504])(
-    "allows one retry for GET status %s",
-    (status) => {
-      const error = new ApiError("Service unavailable", {
-        kind: "http",
-        method: "GET",
-        status,
-      });
+  it.each([502, 503, 504])("allows one retry for GET status %s", (status) => {
+    const error = new ApiError("Service unavailable", {
+      kind: "http",
+      method: "GET",
+      status,
+    });
 
-      expect(shouldRetryQuery(0, error)).toBe(true);
-      expect(shouldRetryQuery(1, error)).toBe(false);
-    },
-  );
+    expect(shouldRetryQuery(0, error)).toBe(true);
+    expect(shouldRetryQuery(1, error)).toBe(false);
+  });
 
-  it.each([400, 401, 403, 404, 409, 412, 422, 429])(
+  it.each([400, 401, 403, 404, 409, 412, 422, 429, 500])(
     "never retries HTTP status %s",
     (status) => {
       const error = new ApiError("Request failed", {
@@ -173,7 +170,7 @@ describe("API retry policy", () => {
     },
   );
 
-  it.each([400, 401, 403, 404, 409, 412, 422, 429])(
+  it.each([400, 401, 403, 404, 409, 412, 422, 429, 500])(
     "does not retry a response timeout for status %s",
     (status) => {
       const error = new ApiError("Request timed out", {

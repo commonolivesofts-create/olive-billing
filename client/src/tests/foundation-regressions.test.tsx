@@ -389,6 +389,7 @@ describe("System query integration with controlled HTTP fixtures", () => {
   it.each([
     [401, "UNAUTHENTICATED"],
     [429, "RATE_LIMIT_EXCEEDED"],
+    [500, "INTERNAL_ERROR"],
   ] as const)("does not retry HTTP %s", async (status, code) => {
     const fetchMock = vi.fn().mockResolvedValue(failureResponse(status, code));
     vi.stubGlobal("fetch", fetchMock);
@@ -410,6 +411,7 @@ describe("API cancellation and response-body timeout regression", () => {
     [503, true],
     [429, false],
     [401, false],
+    [500, false],
   ] as const)(
     "preserves HTTP %s metadata when the body times out",
     async (status, retryable) => {

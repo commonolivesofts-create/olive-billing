@@ -1,98 +1,199 @@
 openapi: 3.0.3
+
 info:
   title: Olive Billing Foundation API
   version: 0.1.0
-  description: Proposed P01 contract. Not implemented; joint approval required.
+  description: >
+    Implemented and tested P01 foundation API.
+    Final joint contract review is pending.
+
 servers:
   - url: /api/v1
+
 paths:
   /health:
     get:
       operationId: getHealth
       summary: Process liveness
+      description: >
+        Verifies application liveness without querying the database.
+        No authentication or request body is required.
+      security: []
       responses:
-        '200':
+        "200":
           description: Process is healthy
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              $ref: "#/components/headers/NoCache"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
-        '500':
-          $ref: '#/components/responses/InternalError'
+                $ref: "#/components/schemas/HealthResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /ready:
     get:
       operationId: getReadiness
       summary: Required dependency readiness
+      description: >
+        Checks MariaDB connectivity and the required migration
+        version, filename, checksum and APPLIED status.
+        Database acquisition and query operations have a
+        three-second readiness deadline.
+      security: []
       responses:
-        '200':
-          description: Ready
+        "200":
+          description: Application is ready
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              $ref: "#/components/headers/NoCache"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadyResponse'
-        '503':
-          description: Dependency or required schema unavailable
+                $ref: "#/components/schemas/ReadyResponse"
+        "503":
+          description: Dependency or required migration unavailable
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              $ref: "#/components/headers/NoCache"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          $ref: '#/components/responses/InternalError'
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
 components:
+  headers:
+    RequestId:
+      description: Server-generated ID matching the response body.
+      schema:
+        type: string
+        format: uuid
+
+    NoCache:
+      description: Prevents caching of system API results.
+      schema:
+        type: string
+        enum: [no-store]
+
+    RetryAfter:
+      description: Number of seconds before retrying.
+      schema:
+        type: integer
+        minimum: 0
+
   responses:
     InternalError:
-      description: Unexpected error
+      description: Unexpected internal error
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: "#/components/schemas/ErrorResponse"
+
+    RateLimitExceeded:
+      description: API request rate limit exceeded
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
   schemas:
     SuccessBase:
       type: object
       required: [success, message, data, requestId]
       properties:
-        success: {type: boolean, enum: [true]}
-        message: {type: string}
-        requestId: {type: string}
-        data: {type: object}
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        data:
+          type: object
+
     HealthResponse:
       allOf:
-        - $ref: '#/components/schemas/SuccessBase'
+        - $ref: "#/components/schemas/SuccessBase"
         - type: object
           properties:
+            message:
+              type: string
+              enum: [Application is healthy]
             data:
               type: object
               required: [status]
               properties:
-                status: {type: string, enum: [healthy]}
+                status:
+                  type: string
+                  enum: [healthy]
+
     ReadyResponse:
       allOf:
-        - $ref: '#/components/schemas/SuccessBase'
+        - $ref: "#/components/schemas/SuccessBase"
         - type: object
           properties:
+            message:
+              type: string
+              enum: [Application is ready]
             data:
               type: object
               required: [status]
               properties:
-                status: {type: string, enum: [ready]}
+                status:
+                  type: string
+                  enum: [ready]
+
     ErrorResponse:
       type: object
       required: [success, message, data, error, requestId]
       properties:
-        success: {type: boolean, enum: [false]}
-        message: {type: string}
-        data: {type: object, nullable: true, enum: [null]}
-        requestId: {type: string}
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+        data:
+          type: object
+          nullable: true
+          enum: [null]
+        requestId:
+          type: string
+          format: uuid
         error:
           type: object
           required: [code, details]
           properties:
-            code: {type: string}
+            code:
+              type: string
             details:
               type: array
               items:
                 type: object
                 required: [field, message]
                 properties:
-                  field: {type: string}
-                  message: {type: string}
+                  field:
+                    type: string
+                  message:
+                    type: string

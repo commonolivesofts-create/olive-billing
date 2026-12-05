@@ -1,0 +1,41 @@
+{
+  "name": "olive-billing-server",
+  "version": "0.1.0",
+  "description": "",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "node --env-file=.env --watch --import tsx src/server.ts",
+    "build": "tsc",
+    "start": "node --env-file=.env dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "db:check": "node --env-file=.env --import tsx src/database/check-connection.ts",
+    "db:migrate": "node --env-file=.env --import tsx src/database/migrate.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0",
+    "express-rate-limit": "8.7.5",
+    "helmet": "8.3.0",
+    "mysql2": "^3.26.0",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.4",
+    "@types/supertest": "7.2.1",
+    "supertest": "7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2"
+  },
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  }
+}

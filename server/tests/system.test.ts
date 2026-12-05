@@ -1,0 +1,248 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+import type { PoolConnection } from "mysql2/promise";
+
+import request from "supertest";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../src/database/pool.js", () => ({
+  pool: {
+    getConnection: vi.fn(),
+  },
+}));
+
+import app from "../src/app.js";
+import { pool } from "../src/database/pool.js";
+
+import { checkDatabaseReadiness } from "../src/database/readiness.js";
+
+const getConnection = vi.mocked(pool.getConnection);
+
+const migrationFilename = "0001_schema_migrations.sql";
+
+const migrationSql = readFileSync(
+  new URL("../migrations/" + migrationFilename, import.meta.url),
+  "utf8",
+).replace(/\r\n/g, "\n");
+
+const checksum = createHash("sha256").update(migrationSql).digest("hex");
+
+const validMigration = {
+  version: "0001",
+  filename: migrationFilename,
+  checksum,
+  status: "APPLIED",
+};
+
+function createConnection(rows: unknown[] = [validMigration]) {
+  return {
+    execute: vi.fn().mockResolvedValue([rows, []]),
+    release: vi.fn(),
+    destroy: vi.fn(),
+  };
+}
+
+function useConnection(connection: ReturnType<typeof createConnection>) {
+  getConnection.mockResolvedValue(connection as unknown as PoolConnection);
+}
+
+beforeEach(() => {
+  getConnection.mockReset();
+});
+
+describe("System APIs", () => {
+  it("returns a healthy response without accessing the database", async () => {
+    const response = await request(app).get("/api/v1/health");
+
+    expect(response.status).toBe(200);
+
+    expect(response.body).toEqual({
+      success: true,
+      message: "Application is healthy",
+      data: {
+        status: "healthy",
+      },
+      requestId: response.headers["x-request-id"],
+    });
+
+    expect(response.headers["cache-control"]).toBe("no-store");
+
+    expect(getConnection).not.toHaveBeenCalled();
+  });
+
+  it("returns ready when the required migration is applied", async () => {
+    const connection = createConnection();
+
+    useConnection(connection);
+
+    const response = await request(app).get("/api/v1/ready");
+
+    expect(response.status).toBe(200);
+
+    expect(response.body).toEqual({
+      success: true,
+      message: "Application is ready",
+      data: {
+        status: "ready",
+      },
+      requestId: response.headers["x-request-id"],
+    });
+
+    expect(response.headers["cache-control"]).toBe("no-store");
+
+    expect(connection.release).toHaveBeenCalledTimes(1);
+
+    expect(connection.destroy).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 without exposing database errors", async () => {
+    getConnection.mockRejectedValue(new Error("Internal database failure"));
+
+    const response = await request(app).get("/api/v1/ready");
+
+    expect(response.status).toBe(503);
+
+    expect(response.body).toEqual({
+      success: false,
+      message: "Application is not ready",
+      data: null,
+      error: {
+        code: "SERVICE_UNAVAILABLE",
+        details: [],
+      },
+      requestId: response.headers["x-request-id"],
+    });
+
+    expect(response.text).not.toContain("Internal database failure");
+
+    expect(response.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("keeps the health API available when readiness fails", async () => {
+    getConnection.mockRejectedValue(new Error("Database unavailable"));
+
+    const ready = await request(app).get("/api/v1/ready");
+
+    const health = await request(app).get("/api/v1/health");
+
+    expect(ready.status).toBe(503);
+    expect(health.status).toBe(200);
+
+    expect(getConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 503 when the required migration is missing", async () => {
+    useConnection(createConnection([]));
+
+    const response = await request(app).get("/api/v1/ready");
+
+    expect(response.status).toBe(503);
+  });
+
+  it("returns 503 when the migration checksum is incorrect", async () => {
+    useConnection(
+      createConnection([
+        {
+          ...validMigration,
+          checksum: "0".repeat(64),
+        },
+      ]),
+    );
+
+    const response = await request(app).get("/api/v1/ready");
+
+    expect(response.status).toBe(503);
+  });
+
+  it("returns 503 when the migration is pending", async () => {
+    useConnection(
+      createConnection([
+        {
+          ...validMigration,
+          status: "PENDING",
+        },
+      ]),
+    );
+
+    const response = await request(app).get("/api/v1/ready");
+
+    expect(response.status).toBe(503);
+  });
+
+  it("discards the connection when the database query fails", async () => {
+    const connection = createConnection();
+
+    connection.execute.mockRejectedValue(new Error("Query failed"));
+
+    useConnection(connection);
+
+    const response = await request(app).get("/api/v1/ready");
+
+    expect(response.status).toBe(503);
+
+    expect(connection.destroy).toHaveBeenCalledTimes(1);
+
+    expect(connection.release).not.toHaveBeenCalled();
+  });
+});
+
+describe("Database readiness timeout", () => {
+  it("returns false when a query exceeds the deadline", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const connection = createConnection();
+
+      connection.execute.mockImplementation(() => new Promise(() => {}));
+
+      useConnection(connection);
+
+      const result = checkDatabaseReadiness();
+
+      await vi.advanceTimersByTimeAsync(3000);
+
+      expect(await result).toBe(false);
+
+      expect(connection.destroy).toHaveBeenCalledTimes(1);
+
+      expect(connection.release).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("releases a connection acquired after the deadline", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const connection = createConnection();
+
+      let resolveConnection!: (value: PoolConnection) => void;
+
+      getConnection.mockImplementation(
+        () =>
+          new Promise<PoolConnection>((resolve) => {
+            resolveConnection = resolve;
+          }),
+      );
+
+      const result = checkDatabaseReadiness();
+
+      await vi.advanceTimersByTimeAsync(3000);
+
+      expect(await result).toBe(false);
+
+      resolveConnection(connection as unknown as PoolConnection);
+
+      await Promise.resolve();
+
+      expect(connection.release).toHaveBeenCalledTimes(1);
+
+      expect(connection.execute).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

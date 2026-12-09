@@ -71,3 +71,9 @@ The two closure documents supplement the shared tracker and decision register. T
 - Repository ignore rules and safe example configuration are maintained separately.
 - Mandatory security review is required before publication, including documentation-only commits and pushes.
 - Complete FC-05 review and formal acceptance before authorizing P02 development.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+- [BE-02.02 technical acceptance record](be-02.02-acceptance.md) — current test-only persistence validation and remaining gates.

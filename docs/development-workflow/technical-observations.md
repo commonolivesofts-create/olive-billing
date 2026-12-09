@@ -83,3 +83,9 @@ For each future resolution record the observation ID, approved scope, owner, dat
 No additional application regression run or source modification was performed to prepare this register. Existing npm audit and Gitleaks results apply only to recorded checks and baseline. No confidential local infrastructure values, credentials, private data or raw logs belong in this public document. Follow mandatory publication-security gates before every commit and push.
 
 FC-05 is documentation-only. Preserve the accepted implementation baseline and existing feature branches. Formal P01 acceptance and P02 implementation authorization remain pending.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+BE-R01 and BE-R03: corrected for both required migrations and migration-file failure handling. BE-R04: runtime UTC and strict SQL modes verified on pooled test connections. BE-R05: isolated test runtime/migration accounts verified; development and production gates remain open. Other historical observations remain unchanged. See [acceptance record](be-02.02-acceptance.md).

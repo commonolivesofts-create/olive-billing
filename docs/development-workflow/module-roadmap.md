@@ -98,3 +98,9 @@ Before P02 implementation:
 No P02 coding or dependency installation is authorized by this document. Preserve the existing implementation branches until cleanup is separately authorized.
 
 The approved 29-entry MVP scope remains unchanged. Inventory, product, supplier and purchase management remain outside that scope. No additional functionality or phase reordering is authorized by this roadmap update.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+P02 backend persistence task BE-02.02 is technically verified; full authentication and integration gates remain open. No change to phase sequence or approved scope.

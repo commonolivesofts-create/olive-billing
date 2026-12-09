@@ -1,0 +1,22 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { SessionData } from "express-session";
+import type { PoolConnection } from "mysql2/promise";
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock("../src/database/transaction.js", () => ({ withTransaction: (fn: (c: unknown) => unknown) => fn({ execute }) }));
+import { MariaDbSessionStore } from "../src/modules/auth/session-store.js";
+const data = { cookie: { originalMaxAge: 1000, httpOnly: true, path: "/" } } as SessionData;
+const store = new MariaDbSessionStore({ idleMs: 1000, absoluteMs: 5000 });
+const save = () => new Promise<void>((resolve, reject) => store.set("sid", data, e => e ? reject(e) : resolve()));
+beforeEach(() => { execute.mockReset(); execute.mockResolvedValue([{ affectedRows: 1 }, []]); });
+describe("session persistence", () => {
+  it("reserves with insert only", async () => { await store.reserve("sid", data); expect(execute.mock.calls[0][0]).toMatch(/^INSERT INTO sessions/); });
+  it("loads valid stored data", async () => { execute.mockResolvedValue([[{ session_data: JSON.stringify(data), user_id: null }], []]); expect(await new Promise((resolve, reject) => store.get("sid", (e,d) => e ? reject(e) : resolve(d)))).toEqual(data); });
+  it("returns null for missing or expired row", async () => { execute.mockResolvedValue([[], []]); expect(await new Promise((resolve, reject) => store.get("sid", (e,d) => e ? reject(e) : resolve(d)))).toBeNull(); expect(execute.mock.calls[0][0]).toContain("absolute_expires_at > UTC_TIMESTAMP"); });
+  it("updates only a live existing row", async () => { await save(); expect(execute.mock.calls[0][0]).toMatch(/^UPDATE sessions/); expect(execute.mock.calls[0][0]).toContain("LEAST(absolute_expires_at"); });
+  it("rejects stale save after deletion without insert", async () => { await new Promise<void>((resolve,reject) => store.destroy("sid", e => e ? reject(e) : resolve())); execute.mockResolvedValue([{ affectedRows: 0 }, []]); await expect(save()).rejects.toThrow("Session persistence failed"); expect(execute.mock.calls.map(c=>c[0])).toEqual([expect.stringMatching(/^DELETE/), expect.stringMatching(/^UPDATE/)]); });
+  it("rejects expired save without insert", async () => { execute.mockResolvedValue([{ affectedRows: 0 }, []]); await expect(save()).rejects.toThrow(); expect(execute).toHaveBeenCalledTimes(1); });
+  it("touch never inserts or overwrites payload", async () => { await new Promise<void>((resolve,reject) => store.touch("sid",data,e=>e?reject(e):resolve())); expect(execute.mock.calls[0][0]).not.toContain("session_data"); expect(execute.mock.calls[0][0]).toContain("LEAST(absolute_expires_at"); });
+  it("rejects authenticated reservation after password changed", async () => { execute.mockResolvedValue([[{ password_hash: "new", is_active: 1 }], []]); await expect(store.reserve("sid", {...data,userId:"1"},"old")).rejects.toThrow(); expect(execute).toHaveBeenCalledTimes(1); });
+  it("revokes user sessions on caller transaction", async () => { await store.revokeUserSessions({execute} as unknown as PoolConnection,"1"); expect(execute).toHaveBeenCalledWith("DELETE FROM sessions WHERE user_id = ?",["1"]); });
+  it("cleans expired rows", async () => { expect(await store.cleanupExpiredSessions()).toBe(1); expect(execute.mock.calls[0][0]).toContain("absolute_expires_at <= UTC_TIMESTAMP"); });
+});

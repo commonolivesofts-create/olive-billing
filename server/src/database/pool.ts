@@ -1,9 +1,17 @@
+
 import mysql from "mysql2/promise";
+
+import type { PoolConnection } from "mysql2/promise";
+
 import { getDatabaseConfig } from "../config/env.js";
+
+import {
+  initializeDatabaseSession,
+} from "./session-settings.js";
 
 const databaseConfig = getDatabaseConfig();
 
-export const pool = mysql.createPool({
+const internalPool = mysql.createPool({
   ...databaseConfig,
 
   waitForConnections: true,
@@ -21,3 +29,26 @@ export const pool = mysql.createPool({
 
   multipleStatements: false,
 });
+
+async function getConnection(): Promise<PoolConnection> {
+  const connection = await internalPool.getConnection();
+
+  try {
+    await initializeDatabaseSession(connection);
+
+    return connection;
+  } catch (error) {
+    connection.destroy();
+
+    throw error;
+  }
+}
+
+async function end(): Promise<void> {
+  await internalPool.end();
+}
+
+export const pool = {
+  getConnection,
+  end,
+};

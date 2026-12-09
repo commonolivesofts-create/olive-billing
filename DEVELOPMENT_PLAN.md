@@ -167,3 +167,9 @@ API contracts: Pending
 Backend development: Not started
 
 Frontend development: Not started
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+Foundation implementation is complete; P02 backend persistence technical validation is complete for BE-02.02. Full P02 and repository closure remain pending. The earlier project-status section is historical.

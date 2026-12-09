@@ -7,9 +7,7 @@ import { pool } from "./pool.js";
 
 const READINESS_TIMEOUT_MS = 3000;
 
-const REQUIRED_MIGRATION_VERSION = "0001";
-
-const REQUIRED_MIGRATION_FILENAME = "0001_schema_migrations.sql";
+const required = ["0001_schema_migrations.sql", "0002_create_authentication_tables.sql"];
 
 interface MigrationRow extends RowDataPacket {
   version: string;
@@ -18,22 +16,17 @@ interface MigrationRow extends RowDataPacket {
   status: string;
 }
 
-function getRequiredMigrationChecksum(): string {
-  const migrationUrl = new URL(
-    "../../migrations/" + REQUIRED_MIGRATION_FILENAME,
-    import.meta.url,
-  );
-
-  const migrationSql = readFileSync(migrationUrl, "utf8").replace(
-    /\r\n/g,
-    "\n",
-  );
-
-  return createHash("sha256").update(migrationSql).digest("hex");
-}
-
-export async function checkDatabaseReadiness(): Promise<boolean> {
-  const expectedChecksum = getRequiredMigrationChecksum();
+export async function checkDatabaseReadiness(readMigration: (url: URL) => string = url => readFileSync(url, "utf8")): Promise<boolean> {
+  let expected: { version: string; filename: string; checksum: string }[];
+  try {
+    expected = required.map(filename => {
+      const sql = readMigration(new URL("../../migrations/" + filename, import.meta.url)).replace(/\r\n/g, "\n");
+      if (!sql.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*(?:--|#).*$/gm, "").trim()) throw new Error("Empty migration");
+      return { version: filename.slice(0, 4), filename, checksum: createHash("sha256").update(sql).digest("hex") };
+    });
+  } catch {
+    return false;
+  }
 
   let connection: PoolConnection | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,19 +48,14 @@ export async function checkDatabaseReadiness(): Promise<boolean> {
       const [rows] = await connection.execute<MigrationRow[]>(
         `SELECT version, filename, checksum, status
          FROM schema_migrations
-         WHERE version = ?`,
-        [REQUIRED_MIGRATION_VERSION],
+         WHERE version IN (?, ?)`,
+        expected.map(item => item.version),
       );
 
       reusable = true;
-
-      return (
-        rows.length === 1 &&
-        rows[0].version === REQUIRED_MIGRATION_VERSION &&
-        rows[0].filename === REQUIRED_MIGRATION_FILENAME &&
-        rows[0].checksum === expectedChecksum &&
-        rows[0].status === "APPLIED"
-      );
+      return rows.length === expected.length && expected.every(item => rows.some(row =>
+        row.version === item.version && row.filename === item.filename &&
+        row.checksum === item.checksum && row.status === "APPLIED"));
     } catch {
       return false;
     }

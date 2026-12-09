@@ -221,3 +221,13 @@ After formal P01 acceptance, review P02 authentication requirements, database de
 Date, task ID, requirement, owner, branch, contract version, files changed, dependency changes, tests executed/results, commit ID, PR status, integration status, blockers and next authorized action.
 
 Unknown evidence remains pending. Do not mark mock UI as integrated. Do not count repeated test executions as additional unique regression tests. Do not mark a phase formally accepted before its acceptance requirements are satisfied. Do not change the approved MVP scope without authorization.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+| Task | Owner | Status | Evidence |
+|---|---|---|---|
+| BE-02.02 | Backend developer | Technical validation complete; closure pending (5/6 stages) | [Acceptance record](be-02.02-acceptance.md) |
+
+P02 backend is in progress; current frontend status is not independently established. Historical P01 regression totals remain unchanged. Next: documentation review, publication checks and explicit Git approval.

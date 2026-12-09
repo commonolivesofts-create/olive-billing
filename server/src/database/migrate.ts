@@ -2,7 +2,10 @@ import mysql from "mysql2/promise";
 import type { RowDataPacket } from "mysql2";
 import { readdir, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { getDatabaseConfig, getEnvironment } from "../config/env.js";
+import { getMigrationDatabaseConfig } from "../config/env.js";
+import {
+  initializeDatabaseSession,
+} from "./session-settings.js";
 
 interface MigrationRecord extends RowDataPacket {
   version: string;
@@ -12,20 +15,20 @@ interface MigrationRecord extends RowDataPacket {
 }
 
 async function migrate(): Promise<void> {
-  if (getEnvironment() !== "development") {
+  const target = process.argv[2];
+
+  if (
+    process.argv.length !== 3 ||
+    (target !== "development" && target !== "test")
+  ) {
     throw new Error(
-      "This migration command is restricted to local development.",
+      "An explicit development or test migration target is required.",
     );
   }
 
-  const databaseConfig = getDatabaseConfig();
-
-  if (databaseConfig.host !== "127.0.0.1") {
-    throw new Error("Migration database must be local.");
-  }
+  const databaseConfig = getMigrationDatabaseConfig(target);
 
   const database = databaseConfig.database;
-
   const migrationDirectory = new URL("../../migrations/", import.meta.url);
 
   const filenames = (await readdir(migrationDirectory))
@@ -77,14 +80,7 @@ async function migrate(): Promise<void> {
   let lockAcquired = false;
 
   try {
-    await connection.query("SET time_zone = '+00:00'");
-
-    await connection.query(
-      "SET SESSION sql_mode = " +
-        "'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE," +
-        "NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO," +
-        "NO_ENGINE_SUBSTITUTION'",
-    );
+   await initializeDatabaseSession(connection);
 
     const [lockRows] = await connection.execute<RowDataPacket[]>(
       "SELECT GET_LOCK(?, 10) AS acquired",

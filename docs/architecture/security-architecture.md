@@ -60,3 +60,9 @@ PNG/JPEG logo/signature, configured size limit; verify file contents and dimensi
 Public repository with company authorization dated 28 November 2026. Authorization excludes confidential information, credentials and sensitive infrastructure configuration. Follow the mandatory publication gate in `docs/development-workflow/publication-security.md`. Individual accounts, MFA, PR review, CI, branch protections on main/develop, no force push/deletion; enable supported secret scanning/dependency alerts. Rotate accidentally exposed secrets.
 
 Production release requires supported database/runtime, HTTPS, restricted admin access, private storage, isolated environments, approved backup/restore and security tests. Recovery targets and backup schedules are maintained in the private operational register; verify that backup frequency and transaction-log recovery meet the approved RPO. Do not claim achieved until tested. Use synthetic data locally. Security verification includes unauthorized routes, CSRF, session expiry/revocation, injection, upload/download checks, idempotency, concurrent financial operations, redacted logs and recovery.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+Test persistence controls verified: restricted runtime grants, explicit session reservation, update-only session save, atomic password replacement and revocation, allowlisted audit insertion and rollback. HTTP authentication and middleware integration remain pending.

@@ -36,7 +36,11 @@ const validMigration = {
   status: "APPLIED",
 };
 
-function createConnection(rows: unknown[] = [validMigration]) {
+const secondFilename = "0002_create_authentication_tables.sql";
+const secondMigration = { version: "0002", filename: secondFilename, status: "APPLIED",
+  checksum: createHash("sha256").update(readFileSync(new URL("../migrations/" + secondFilename, import.meta.url), "utf8").replace(/\r\n/g, "\n")).digest("hex") };
+
+function createConnection(rows: unknown[] = [validMigration, secondMigration]) {
   return {
     execute: vi.fn().mockResolvedValue([rows, []]),
     release: vi.fn(),
@@ -147,7 +151,7 @@ describe("System APIs", () => {
         {
           ...validMigration,
           checksum: "0".repeat(64),
-        },
+        }, secondMigration,
       ]),
     );
 
@@ -162,7 +166,7 @@ describe("System APIs", () => {
         {
           ...validMigration,
           status: "PENDING",
-        },
+        }, secondMigration,
       ]),
     );
 
@@ -245,4 +249,21 @@ describe("Database readiness timeout", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("rejects readiness when authentication migration is absent", async () => {
+  useConnection(createConnection([validMigration]));
+  expect(await checkDatabaseReadiness()).toBe(false);
+});
+
+it.each(["", "   ", "-- comment only"])("rejects incomplete migration file %j", content => {
+  return expect(checkDatabaseReadiness(() => content)).resolves.toBe(false);
+});
+it("rejects missing migration file without acquiring a connection", async () => {
+  expect(await checkDatabaseReadiness(() => { throw new Error("ENOENT"); })).toBe(false);
+  expect(getConnection).not.toHaveBeenCalled();
+});
+it.each([{checksum: "bad"}, {status: "PENDING"}, {filename: "wrong.sql"}])("rejects invalid second migration %j", async change => {
+  useConnection(createConnection([validMigration, {...secondMigration, ...change}]));
+  expect(await checkDatabaseReadiness()).toBe(false);
 });

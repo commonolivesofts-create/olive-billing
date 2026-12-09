@@ -43,3 +43,13 @@ Lowercase snake_case tables/columns, plural table names, `id` PK, `<entity>_id` 
 Unique normalized admin email, customer code, service code; unique FY/document series/number, numbering only on issue with cancelled numbers retained, GST series max 16 characters. Single default bank. Restrictive FKs, immutable historical snapshots and documents. Unique (billing_plan_id, period_start), unique cycle invoice link. Exactly one invoice or adjustment-note owner for IRN, PDF and email records. Idempotency scope/key uniqueness with payload validation. ETag/version on applicable mutable financial records.
 
 Financial writes lock the relevant rows and use transactions; balance = issued invoice + issued debit notes - issued credit notes - active receipts - active TDS. Reject excess settlement; no advance or multi-invoice allocation. Currency-specific reporting, no cross-currency totals without approved conversion. Overdue = due date passed and positive balance. No hard deletion of issued documents or posted receipts; reversal preserves history. IRN applicability, rounding, credit limits, FX and recurrence edge cases require approved rules. Drafts generated only, advance schedule only after successful draft creation. External operations need reconciliation rather than assuming database rollback reverses them.
+
+## P02 authentication schema candidate
+
+Migration 0002 is the executable definition of users, sessions and audit_logs.
+Session IDs use ASCII binary collation; nullable user references permit pre-login
+sessions. Both user foreign keys restrict update/delete. Session JSON and expiry
+ordering are checked. Audit logs intentionally omit updated_at (append-only).
+The store reserves fresh IDs explicitly and uses update-only saves/touches;
+password changes must serialize with authenticated reservations using a user row
+lock and the verified password hash. No extra tables. Live verification pending.

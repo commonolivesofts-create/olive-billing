@@ -107,3 +107,9 @@ P02 may begin only after formal P01 closure and explicit authorization. Review P
 - Do not treat deferred technical observations as permission to change source code.
 - Detailed contracts and SQL migrations require review for each applicable module.
 - Keep confidential operational values in authorized private records, not in the public repository.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+Test-only migration and restricted grants were explicitly approved and completed. Stage 4 temporary fixtures were authorized and removed. Development/production migration, destructive recovery and Git publication require separate approval.

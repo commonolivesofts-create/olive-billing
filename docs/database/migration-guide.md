@@ -113,3 +113,9 @@ Review the [technical observations register](../development-workflow/technical-o
 The [security architecture](../architecture/security-architecture.md), [application architecture](../architecture/application-architecture.md), [implementation roadmap](../development-workflow/module-roadmap.md) and [decision register](../development-workflow/decision-register.md) remain applicable. SQL scripts, provisioning steps and tests for subsequent modules will be provided separately within their approved tasks.
 
 Formal P01 closure and P02 authorization remain separate gates. No schema, application source, dependency or environment change is introduced by this guide.
+
+## BE-02.02 status update — 9 December 2026
+
+The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
+
+Migration 0002 is applied and verified in the isolated test environment only. Runtime readiness now requires both 0001 and 0002, matching normalized checksums and APPLIED status. Missing/unreadable migration files fail readiness. Runtime pooled connections establish UTC and strict SQL mode. Test commands are `npm run db:check:test` and `npm run db:migrate:test`; these are references, not new execution authorization. Backup verification passed; restoration remains untested. See [acceptance record](../development-workflow/be-02.02-acceptance.md).

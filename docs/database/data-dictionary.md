@@ -40,3 +40,13 @@ Directly transcribed from `Olivesoft_Invoice_Billing_MVP.xlsx`, `Invoice MVP`, r
 - `idempotency_requests`: operation scope, key, payload fingerprint, processing/result state and timestamps; unique scope/key; transactional handling.
 - `schema_migrations`: version, checksum, status and applied time; migration locking and failure/recovery metadata to be specified in P01.
 - All stored tables receive created_at/updated_at per workbook; technical table adaptations and version field for ETag must be documented. No application schema is installed yet.
+
+## P02 exact candidate definitions
+
+See `../../server/migrations/0002_create_authentication_tables.sql` for executable
+column types, defaults, nullability, constraints and indexes. Users: id, name,
+email, password_hash, is_active, last_login_at, created_at, updated_at.
+Sessions: id, nullable user_id, session_data, idle_expires_at, absolute_expires_at,
+created_at, updated_at. Audit: id, nullable actor_user_id, action, entity_type,
+nullable entity_id, request_id and details, created_at. Audit updated_at omitted
+intentionally. Actual schema verification remains pending.

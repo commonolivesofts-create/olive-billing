@@ -164,3 +164,55 @@ export function isRetryableReadError(error: unknown): boolean {
     [502, 503, 504].includes(error.status)
   );
 }
+
+export interface SafeFieldError<TField extends string> {
+  field: TField;
+  message: string;
+}
+
+export function getSafeValidationFieldErrors<TField extends string>(
+  error: unknown,
+  approvedFields: Readonly<Record<TField, string>>,
+): SafeFieldError<TField>[] {
+  if (
+    !(error instanceof ApiError) ||
+    error.kind !== "http" ||
+    error.status !== 422 ||
+    error.code !== "VALIDATION_ERROR"
+  ) {
+    return [];
+  }
+
+  const fieldErrors: SafeFieldError<TField>[] = [];
+  const mappedFields = new Set<string>();
+
+  for (const detail of error.details) {
+    const field = detail.field;
+
+    if (
+      field === "__proto__" ||
+      field === "constructor" ||
+      field === "prototype" ||
+      !Object.hasOwn(approvedFields, field) ||
+      mappedFields.has(field)
+    ) {
+      continue;
+    }
+
+    const approvedField = field as TField;
+    const message = approvedFields[approvedField];
+
+    if (typeof message !== "string" || !message.trim()) {
+      continue;
+    }
+
+    fieldErrors.push({
+      field: approvedField,
+      message,
+    });
+
+    mappedFields.add(field);
+  }
+
+  return fieldErrors;
+}

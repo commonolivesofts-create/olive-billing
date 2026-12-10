@@ -69,7 +69,7 @@ export default function MobileNav() {
         id={navigationId}
         aria-label="Mobile primary navigation"
         hidden={!isOpen}
-        className="absolute top-full right-0 z-40 mt-2 w-56 max-h-[70dvh] overflow-y-auto rounded-panel border border-border bg-surface p-2 text-ink shadow-dialog"
+        className="absolute top-full right-0 z-40 mt-2 w-56 max-w-[calc(100vw-2rem)] max-h-[70dvh] overflow-y-auto rounded-panel border border-border bg-surface p-2 text-ink shadow-dialog"
       >
         <ul className="space-y-1">
           {navigationItems.map((item) => (

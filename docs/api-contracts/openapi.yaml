@@ -1,11 +1,12 @@
 openapi: 3.0.3
 
 info:
-  title: Olive Billing Foundation API
-  version: 0.1.0
+  title: Olive Billing API
+  version: 0.2.0
   description: >
-    Implemented and tested P01 foundation API.
-    Final joint contract review is pending.
+    P01 foundation endpoints and the approved P02 authentication
+    API contract. Authentication endpoints are documented
+    but are not yet implemented in the backend.
 
 servers:
   - url: /api/v1
@@ -74,7 +75,138 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /auth/csrf-token:
+    get:
+      operationId: getAuthCsrfToken
+      summary: Obtain session-bound CSRF token
+      security: []
+      responses:
+        "200":
+          description: CSRF token retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthCsrfResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /auth/login:
+    post:
+      operationId: login
+      summary: Authenticate user
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthLoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserResponse"
+        "401":
+          $ref: "#/components/responses/AuthError"
+        "403":
+          $ref: "#/components/responses/AuthError"
+        "422":
+          $ref: "#/components/responses/AuthError"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Get authenticated user
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Current user retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUserResponse"
+        "401":
+          $ref: "#/components/responses/AuthError"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Destroy authenticated session
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEmptyResponse"
+        "401":
+          $ref: "#/components/responses/AuthError"
+        "403":
+          $ref: "#/components/responses/AuthError"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      summary: Change password and revoke sessions
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthChangePasswordRequest"
+      responses:
+        "200":
+          description: Password changed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthEmptyResponse"
+        "401":
+          $ref: "#/components/responses/AuthError"
+        "403":
+          $ref: "#/components/responses/AuthError"
+        "422":
+          $ref: "#/components/responses/AuthError"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
+
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-f0-9]{64}$"
+
   headers:
     RequestId:
       description: Server-generated ID matching the response body.
@@ -95,6 +227,16 @@ components:
         minimum: 0
 
   responses:
+    AuthError:
+      description: Authentication, authorization or validation failure
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
     InternalError:
       description: Unexpected internal error
       headers:
@@ -118,6 +260,100 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
 
   schemas:
+    AuthUser:
+      type: object
+      required: [id, name, email]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+
+    AuthLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    AuthChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+        newPassword:
+          type: string
+          minLength: 15
+          maxLength: 128
+
+    AuthCsrfResponse:
+      type: object
+      required: [success, message, data, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        data:
+          type: object
+          required: [csrfToken]
+          properties:
+            csrfToken:
+              type: string
+              pattern: "^[a-f0-9]{64}$"
+
+    AuthUserResponse:
+      type: object
+      required: [success, message, data, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        data:
+          type: object
+          required: [user]
+          properties:
+            user:
+              $ref: "#/components/schemas/AuthUser"
+
+    AuthEmptyResponse:
+      type: object
+      required: [success, message, data, requestId]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+        data:
+          type: object
+          additionalProperties: false
+
     SuccessBase:
       type: object
       required: [success, message, data, requestId]

@@ -61,7 +61,7 @@ export const NAVIGATION_ITEMS = [
   {
     id: "settings",
     label: "Settings",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.SETTINGS,
+    enabled: true,
   },
 ] as const satisfies readonly NavigationItem[];

@@ -8,6 +8,7 @@ import { ApiError, getSafeHttpMessage, parseRetryAfter } from "./errors";
 import { apiFailureSchema, apiSuccessSchema } from "./schemas";
 
 import type { ApiMethod, ApiRequestOptions, ApiResponse } from "./types";
+import { getSessionGeneration, notifySessionFailure } from "./sessionEvents";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -61,6 +62,17 @@ export async function apiRequest<T>(
   options: ApiRequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const method = options.method ?? "GET";
+  const requestGeneration = getSessionGeneration();
+
+  const assertCurrentGeneration = () => {
+    if (requestGeneration !== getSessionGeneration()) {
+      throw new ApiError("Request cancelled.", {
+        kind: "cancelled",
+        method,
+        code: "REQUEST_CANCELLED",
+      });
+    }
+  };
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -187,6 +199,8 @@ export async function apiRequest<T>(
         );
       }
 
+      assertCurrentGeneration();
+
       return {
         data: parsed.data,
         status,
@@ -231,7 +245,13 @@ export async function apiRequest<T>(
       "requestId" in payload &&
       typeof payload.requestId === "string"
     ) {
-      requestId = normalizeRequestId(payload.requestId) ?? requestId;
+      const bodyRequestId = normalizeRequestId(payload.requestId);
+
+      if (requestId && bodyRequestId && requestId !== bodyRequestId) {
+        requestId = null;
+      } else {
+        requestId = requestId ?? bodyRequestId;
+      }
     }
 
     if (!response.ok) {
@@ -273,6 +293,8 @@ export async function apiRequest<T>(
       });
     }
 
+    assertCurrentGeneration();
+
     return {
       data: parsed.data.data,
       status,
@@ -282,6 +304,23 @@ export async function apiRequest<T>(
     };
   } catch (error) {
     if (error instanceof ApiError) {
+      if (
+        error.kind !== "cancelled" &&
+        requestGeneration !== getSessionGeneration()
+      ) {
+        throw new ApiError("Request cancelled.", {
+          kind: "cancelled",
+          method,
+          status,
+          requestId,
+          code: "REQUEST_CANCELLED",
+        });
+      }
+
+      if (!controller.signal.aborted) {
+        notifySessionFailure(path, error, requestGeneration);
+      }
+
       throw error;
     }
 

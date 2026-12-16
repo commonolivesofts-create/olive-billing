@@ -4,6 +4,7 @@ import {
   ApiError,
   getSafeErrorMessage,
   getSafeHttpMessage,
+  getSafeValidationFieldErrors,
   isRetryableReadError,
   parseRetryAfter,
 } from "../api/errors";
@@ -266,5 +267,159 @@ describe("In-memory CSRF token management", () => {
 
   it("rejects blank tokens", () => {
     expect(() => setCsrfToken("   ")).toThrow("Invalid CSRF token.");
+  });
+});
+
+describe("Safe validation field mapping", () => {
+  const approvedFields = {
+    email: "Enter a valid email address.",
+    currentPassword: "Check your current password.",
+    newPassword: "Review your new password.",
+  };
+
+  function validationError(details: { field: string; message: string }[]) {
+    return new ApiError("Please review the submitted information.", {
+      kind: "http",
+      method: "POST",
+      status: 422,
+      code: "VALIDATION_ERROR",
+      details,
+    });
+  }
+
+  it("maps approved fields to frontend-controlled messages", () => {
+    const error = validationError([
+      {
+        field: "email",
+        message: "Internal diagnostic fixture",
+      },
+      {
+        field: "currentPassword",
+        message: "Unexpected backend message",
+      },
+    ]);
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([
+      {
+        field: "email",
+        message: approvedFields.email,
+      },
+      {
+        field: "currentPassword",
+        message: approvedFields.currentPassword,
+      },
+    ]);
+  });
+
+  it("ignores unknown fields", () => {
+    const error = validationError([
+      {
+        field: "unknownField",
+        message: "Unexpected backend message",
+      },
+    ]);
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([]);
+  });
+
+  it("ignores unsafe property names", () => {
+    const error = validationError([
+      { field: "__proto__", message: "Unsafe field" },
+      { field: "constructor", message: "Unsafe field" },
+      { field: "prototype", message: "Unsafe field" },
+      { field: "toString", message: "Unsafe field" },
+    ]);
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([]);
+  });
+
+  it("removes duplicate field errors", () => {
+    const error = validationError([
+      { field: "email", message: "First message" },
+      { field: "email", message: "Second message" },
+    ]);
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([
+      {
+        field: "email",
+        message: approvedFields.email,
+      },
+    ]);
+  });
+
+  it("ignores blank frontend messages", () => {
+    const error = validationError([
+      { field: "email", message: "Backend message" },
+    ]);
+
+    expect(
+      getSafeValidationFieldErrors(error, {
+        email: "   ",
+      }),
+    ).toEqual([]);
+  });
+
+  it("does not map errors with an incorrect HTTP status", () => {
+    const error = new ApiError("Request failed.", {
+      kind: "http",
+      method: "POST",
+      status: 500,
+      code: "VALIDATION_ERROR",
+      details: [{ field: "email", message: "Backend message" }],
+    });
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([]);
+  });
+
+  it("does not map unrelated error codes", () => {
+    const error = new ApiError("Request failed.", {
+      kind: "http",
+      method: "POST",
+      status: 422,
+      code: "INVALID_STATUS",
+      details: [{ field: "email", message: "Backend message" }],
+    });
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([]);
+  });
+
+  it("does not map network errors", () => {
+    const error = new ApiError("Network failure.", {
+      kind: "network",
+      method: "POST",
+      code: "NETWORK_ERROR",
+    });
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([]);
+  });
+
+  it("handles unexpected exceptions safely", () => {
+    expect(
+      getSafeValidationFieldErrors(
+        new Error("Internal diagnostic fixture"),
+        approvedFields,
+      ),
+    ).toEqual([]);
+  });
+
+  it("handles empty validation details", () => {
+    expect(
+      getSafeValidationFieldErrors(validationError([]), approvedFields),
+    ).toEqual([]);
+  });
+
+  it("preserves the safe general error message", () => {
+    const error = validationError([
+      {
+        field: "unknownField",
+        message: "Internal diagnostic fixture",
+      },
+    ]);
+
+    expect(getSafeValidationFieldErrors(error, approvedFields)).toEqual([]);
+
+    expect(getSafeErrorMessage(error)).toBe(
+      "Please review the submitted information.",
+    );
   });
 });

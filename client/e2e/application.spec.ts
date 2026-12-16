@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { mockAuthentication } from "./fixtures/auth";
 
+test.beforeEach(async ({ page }) => {
+  await mockAuthentication(page);
+});
 const unavailable = [
   "Customers",
   "Invoices",
@@ -53,6 +57,14 @@ test("desktop keyboard skip link moves focus to main content", async ({
   page,
 }) => {
   await page.goto("/");
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Dashboard",
+      level: 1,
+    }),
+  ).toBeVisible();
+
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
   await expect(skip).toBeFocused();

@@ -133,4 +133,85 @@ describe("Settings page", () => {
       screen.getByRole("textbox", { name: "Legal Name" }),
     ).toBeInTheDocument();
   });
+
+  it("renders all approved Invoice Settings fields", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Invoice Settings", level: 2 }),
+    ).toBeInTheDocument();
+
+    const fieldLabels = [
+      "Financial Year",
+      "Invoice Prefix",
+      "Starting Number",
+      "Padding",
+      "Credit Note Prefix",
+      "Debit Note Prefix",
+      "Due Days",
+      "Currency",
+      "Terms",
+      "Notes",
+    ];
+
+    for (const label of fieldLabels) {
+      expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it("keeps Invoice Settings empty and read-only", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
+
+    const fieldLabels = [
+      "Financial Year",
+      "Invoice Prefix",
+      "Starting Number",
+      "Padding",
+      "Credit Note Prefix",
+      "Debit Note Prefix",
+      "Due Days",
+      "Currency",
+      "Terms",
+      "Notes",
+    ];
+
+    for (const label of fieldLabels) {
+      const field = screen.getByRole("textbox", { name: label });
+
+      expect(field).toHaveValue("");
+      expect(field).toHaveAttribute("readonly");
+    }
+
+    expect(
+      screen.queryByRole("button", { name: /save|update/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Invoice Settings only when its section is selected", () => {
+    render(<SettingsPage />);
+
+    expect(
+      screen.queryByRole("textbox", { name: "Invoice Prefix" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
+
+    expect(
+      screen.getByRole("textbox", { name: "Invoice Prefix" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Company Profile" }));
+
+    expect(
+      screen.queryByRole("textbox", { name: "Invoice Prefix" }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", { name: "Legal Name" }),
+    ).toBeInTheDocument();
+  });
 });

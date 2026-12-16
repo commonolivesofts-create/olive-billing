@@ -3,6 +3,7 @@ import { useState } from "react";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import PageHeader from "../../components/common/PageHeader";
 import CompanyProfileSection from "./CompanyProfileSection";
+import InvoiceSettingsSection from "./InvoiceSettingsSection";
 
 const SETTINGS_SECTIONS = [
   { id: "company", label: "Company Profile" },
@@ -66,6 +67,8 @@ export default function SettingsPage() {
         <div className="p-4 sm:p-6">
           {activeSection === "company" ? (
             <CompanyProfileSection />
+          ) : activeSection === "invoice" ? (
+            <InvoiceSettingsSection />
           ) : (
             <>
               <h2 id="settings-section-title" className="ui-section-title">

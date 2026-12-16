@@ -4,6 +4,7 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import PageHeader from "../../components/common/PageHeader";
 import CompanyProfileSection from "./CompanyProfileSection";
 import InvoiceSettingsSection from "./InvoiceSettingsSection";
+import BankDetailsSection from "./BankDetailsSection";
 
 const SETTINGS_SECTIONS = [
   { id: "company", label: "Company Profile" },
@@ -69,6 +70,8 @@ export default function SettingsPage() {
             <CompanyProfileSection />
           ) : activeSection === "invoice" ? (
             <InvoiceSettingsSection />
+          ) : activeSection === "bank" ? (
+            <BankDetailsSection />
           ) : (
             <>
               <h2 id="settings-section-title" className="ui-section-title">

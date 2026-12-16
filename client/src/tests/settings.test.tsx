@@ -214,4 +214,79 @@ describe("Settings page", () => {
       screen.getByRole("textbox", { name: "Legal Name" }),
     ).toBeInTheDocument();
   });
+
+  it("renders all approved Bank Details fields", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Bank Details", level: 2 }),
+    ).toBeInTheDocument();
+
+    const fieldLabels = [
+      "Bank Name",
+      "Account Holder",
+      "Account Number",
+      "IFSC",
+      "SWIFT",
+      "Branch",
+      "UPI ID",
+    ];
+
+    for (const label of fieldLabels) {
+      expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it("keeps Bank Details empty and read-only", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
+
+    const fieldLabels = [
+      "Bank Name",
+      "Account Holder",
+      "Account Number",
+      "IFSC",
+      "SWIFT",
+      "Branch",
+      "UPI ID",
+    ];
+
+    for (const label of fieldLabels) {
+      const field = screen.getByRole("textbox", { name: label });
+
+      expect(field).toHaveValue("");
+      expect(field).toHaveAttribute("readonly");
+    }
+
+    expect(
+      screen.queryByRole("button", { name: /save|update/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Bank Details only when its section is selected", () => {
+    render(<SettingsPage />);
+
+    expect(
+      screen.queryByRole("textbox", { name: "Bank Name" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
+
+    expect(
+      screen.getByRole("textbox", { name: "Bank Name" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
+
+    expect(
+      screen.queryByRole("textbox", { name: "Bank Name" }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", { name: "Invoice Prefix" }),
+    ).toBeInTheDocument();
+  });
 });

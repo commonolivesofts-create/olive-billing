@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import Breadcrumb from "../../components/common/Breadcrumb";
 import PageHeader from "../../components/common/PageHeader";
+import CompanyProfileSection from "./CompanyProfileSection";
 
 const SETTINGS_SECTIONS = [
   { id: "company", label: "Company Profile" },
@@ -63,14 +64,20 @@ export default function SettingsPage() {
         </nav>
 
         <div className="p-4 sm:p-6">
-          <h2 id="settings-section-title" className="ui-section-title">
-            {currentSection.label}
-          </h2>
+          {activeSection === "company" ? (
+            <CompanyProfileSection />
+          ) : (
+            <>
+              <h2 id="settings-section-title" className="ui-section-title">
+                {currentSection.label}
+              </h2>
 
-          <p className="mt-2 text-support text-muted">
-            Configuration for this section will follow the approved P03
-            requirements.
-          </p>
+              <p className="mt-2 text-support text-muted">
+                Configuration for this section will follow the approved P03
+                requirements.
+              </p>
+            </>
+          )}
         </div>
       </section>
     </>

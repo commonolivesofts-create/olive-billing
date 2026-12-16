@@ -138,7 +138,7 @@ Successful response: HTTP 200.
 }
 ```
 
-The new password must contain 15–128 Unicode code points and pass the approved compromised-password checks.
+The new password must contain 15–128 Unicode code points.
 
 Successful password replacement must revoke the user's existing sessions.
 

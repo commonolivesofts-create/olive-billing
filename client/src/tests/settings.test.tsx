@@ -289,4 +289,73 @@ describe("Settings page", () => {
       screen.getByRole("textbox", { name: "Invoice Prefix" }),
     ).toBeInTheDocument();
   });
+
+  it("renders all approved GST / Export fields", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
+
+    expect(
+      screen.getByRole("heading", { name: "GST / Export", level: 2 }),
+    ).toBeInTheDocument();
+
+    const fieldLabels = [
+      "IRN Applicability",
+      "LUT Reference",
+      "LUT Validity",
+      "Export Tax Treatment",
+    ];
+
+    for (const label of fieldLabels) {
+      expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it("keeps GST / Export fields empty and read-only", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
+
+    const fieldLabels = [
+      "IRN Applicability",
+      "LUT Reference",
+      "LUT Validity",
+      "Export Tax Treatment",
+    ];
+
+    for (const label of fieldLabels) {
+      const field = screen.getByRole("textbox", { name: label });
+
+      expect(field).toHaveValue("");
+      expect(field).toHaveAttribute("readonly");
+    }
+
+    expect(
+      screen.queryByRole("button", { name: /save|update/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows GST / Export only when its section is selected", () => {
+    render(<SettingsPage />);
+
+    expect(
+      screen.queryByRole("textbox", { name: "IRN Applicability" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
+
+    expect(
+      screen.getByRole("textbox", { name: "IRN Applicability" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
+
+    expect(
+      screen.queryByRole("textbox", { name: "IRN Applicability" }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", { name: "Bank Name" }),
+    ).toBeInTheDocument();
+  });
 });

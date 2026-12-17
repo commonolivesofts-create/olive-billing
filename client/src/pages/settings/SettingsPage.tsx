@@ -5,6 +5,7 @@ import PageHeader from "../../components/common/PageHeader";
 import CompanyProfileSection from "./CompanyProfileSection";
 import InvoiceSettingsSection from "./InvoiceSettingsSection";
 import BankDetailsSection from "./BankDetailsSection";
+import GSTExportSection from "./GSTExportSection";
 
 const SETTINGS_SECTIONS = [
   { id: "company", label: "Company Profile" },
@@ -72,6 +73,8 @@ export default function SettingsPage() {
             <InvoiceSettingsSection />
           ) : activeSection === "bank" ? (
             <BankDetailsSection />
+          ) : activeSection === "tax" ? (
+            <GSTExportSection />
           ) : (
             <>
               <h2 id="settings-section-title" className="ui-section-title">

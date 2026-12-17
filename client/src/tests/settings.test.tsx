@@ -358,4 +358,92 @@ describe("Settings page", () => {
       screen.getByRole("textbox", { name: "Bank Name" }),
     ).toBeInTheDocument();
   });
+
+  it("renders all approved Email Settings fields", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Email Settings" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Email Settings", level: 2 }),
+    ).toBeInTheDocument();
+
+    const fieldLabels = [
+      "Host",
+      "Port",
+      "Encryption",
+      "Username",
+      "From Name",
+      "From Email",
+      "Test Recipient",
+    ];
+
+    for (const label of fieldLabels) {
+      expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
+    }
+
+    expect(screen.getByLabelText("Password")).toHaveAttribute(
+      "type",
+      "password",
+    );
+  });
+
+  it("keeps Email Settings empty and read-only without actions", () => {
+    render(<SettingsPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Email Settings" }));
+
+    const fieldLabels = [
+      "Host",
+      "Port",
+      "Encryption",
+      "Username",
+      "Password",
+      "From Name",
+      "From Email",
+      "Test Recipient",
+    ];
+
+    for (const label of fieldLabels) {
+      const field = screen.getByLabelText(label);
+
+      expect(field).toHaveValue("");
+      expect(field).toHaveAttribute("readonly");
+    }
+
+    expect(screen.getByLabelText("Password")).toHaveAttribute(
+      "type",
+      "password",
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /save|update|send|test email/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows Email Settings only when selected", () => {
+    render(<SettingsPage />);
+
+    expect(
+      screen.queryByRole("textbox", { name: "Host" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Email Settings" }));
+
+    expect(
+      screen.getByRole("button", { name: "Email Settings" }),
+    ).toHaveAttribute("aria-current", "page");
+
+    expect(screen.getByRole("textbox", { name: "Host" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
+
+    expect(
+      screen.queryByRole("textbox", { name: "Host" }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("textbox", { name: "IRN Applicability" }),
+    ).toBeInTheDocument();
+  });
 });

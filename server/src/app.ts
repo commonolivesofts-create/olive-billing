@@ -10,6 +10,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import systemRouter from "./modules/system/system.routes.js";
 import authRouter from "./modules/auth/auth.routes.js";
 import settingsRouter from "./modules/settings/settings.routes.js";
+import mastersRouter from "./modules/masters/masters.routes.js";
 import { authSessionMiddleware } from "./modules/auth/auth-session.js";
 
 const app = express();
@@ -38,6 +39,7 @@ app.use("/api/v1/auth", authSessionMiddleware);
 app.use("/api/v1/auth", authRouter);
 
 app.use("/api/v1/settings", authSessionMiddleware, settingsRouter);
+app.use("/api/v1/masters", authSessionMiddleware, mastersRouter);
 
 // Additional application API routes will be registered here
 // as their respective modules are implemented.

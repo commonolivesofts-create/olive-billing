@@ -1,0 +1,68 @@
+-- P04 MVP-08 to MVP-10. Apply using the existing migration runner.
+CREATE TABLE customers (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  customer_code VARCHAR(40) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  contact_name VARCHAR(150) NULL,
+  email VARCHAR(254) NULL,
+  phone VARCHAR(30) NULL,
+  billing_address VARCHAR(1000) NOT NULL,
+  country_code CHAR(2) NOT NULL,
+  state_code VARCHAR(100) NOT NULL,
+  postal_code VARCHAR(16) NULL,
+  gstin CHAR(15) NULL,
+  gst_type VARCHAR(30) NOT NULL,
+  currency CHAR(3) NOT NULL,
+  due_days SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_customers_code (customer_code),
+  UNIQUE KEY uq_customers_name (name),
+  KEY idx_customers_active_name (is_active, name),
+  CONSTRAINT chk_customers_active CHECK (is_active IN (0,1)),
+  CONSTRAINT chk_customers_due_days CHECK (due_days <= 365),
+  CONSTRAINT chk_customers_gst_type CHECK (gst_type IN ('REGISTERED','UNREGISTERED','COMPOSITION','SEZ','EXPORT')),
+  CONSTRAINT chk_customers_required_gstin CHECK (gst_type NOT IN ('REGISTERED','COMPOSITION','SEZ') OR gstin IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE tax_rates (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL,
+  treatment VARCHAR(30) NOT NULL,
+  rate_percent DECIMAL(9,6) NOT NULL,
+  effective_from DATE NOT NULL,
+  effective_to DATE NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_tax_rates_name (name),
+  KEY idx_tax_rates_active_name (is_active, name),
+  CONSTRAINT chk_tax_rates_active CHECK (is_active IN (0,1)),
+  CONSTRAINT chk_tax_rates_treatment CHECK (treatment IN ('TAXABLE','EXEMPT','NIL_RATED','ZERO_RATED','NON_GST')),
+  CONSTRAINT chk_tax_rates_percent CHECK (rate_percent >= 0 AND rate_percent <= 100 AND (treatment = 'TAXABLE' OR rate_percent = 0)),
+  CONSTRAINT chk_tax_rates_dates CHECK (effective_to IS NULL OR effective_to >= effective_from)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE services (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  description VARCHAR(2000) NOT NULL,
+  category VARCHAR(30) NULL,
+  sac_code VARCHAR(6) NULL,
+  unit VARCHAR(50) NOT NULL,
+  default_rate DECIMAL(20,6) NOT NULL,
+  currency CHAR(3) NOT NULL,
+  tax_rate_id BIGINT UNSIGNED NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_services_code (code),
+  KEY idx_services_active_name (is_active, name),
+  KEY idx_services_tax_rate (tax_rate_id),
+  CONSTRAINT fk_services_tax_rate FOREIGN KEY (tax_rate_id) REFERENCES tax_rates(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT chk_services_active CHECK (is_active IN (0,1)),
+  CONSTRAINT chk_services_rate CHECK (default_rate >= 0),
+  CONSTRAINT chk_services_category CHECK (category IS NULL OR category IN ('SOFTWARE','AMC','SUBSCRIPTION','CONSULTING','OTHER'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

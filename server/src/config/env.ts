@@ -42,9 +42,55 @@ export function getEnvironment(): Environment {
   return environment;
 }
 
+function getBindHost(environment: Environment): string {
+  const defaultHost = "127.0.0.1";
+
+  // Non-test environments always stay on loopback.
+  if (environment !== "test") {
+    return defaultHost;
+  }
+
+  const configured = process.env.TEST_BIND_HOST?.trim();
+
+  if (!configured) {
+    return defaultHost;
+  }
+
+  const octets = configured.split(".");
+
+  if (
+    octets.length !== 4 ||
+    octets.some(
+      (octet) =>
+        !/^(?:0|[1-9]\d{0,2})$/.test(octet) ||
+        Number(octet) > 255,
+    )
+  ) {
+    throw new Error("Invalid TEST_BIND_HOST configuration.");
+  }
+
+  const [first, second] = octets.map(Number);
+  const isLoopback = first === 127;
+  const isPrivate =
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168);
+
+  if (!isLoopback && !isPrivate) {
+    throw new Error(
+      "TEST_BIND_HOST must be a loopback or private IPv4 address.",
+    );
+  }
+
+  return configured;
+}
+
 export function getServerConfig() {
+  const environment = getEnvironment();
+
   return {
-    environment: getEnvironment(),
+    environment,
+    host: getBindHost(environment),
     port: readPort("PORT"),
   };
 }

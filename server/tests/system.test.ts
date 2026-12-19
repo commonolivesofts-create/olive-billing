@@ -39,8 +39,14 @@ const validMigration = {
 const secondFilename = "0002_create_authentication_tables.sql";
 const secondMigration = { version: "0002", filename: secondFilename, status: "APPLIED",
   checksum: createHash("sha256").update(readFileSync(new URL("../migrations/" + secondFilename, import.meta.url), "utf8").replace(/\r\n/g, "\n")).digest("hex") };
+const thirdFilename = "0003_create_settings_tables.sql";
+const thirdMigration = { version: "0003", filename: thirdFilename, status: "APPLIED",
+  checksum: createHash("sha256").update(readFileSync(new URL("../migrations/" + thirdFilename, import.meta.url), "utf8").replace(/\r\n/g, "\n")).digest("hex") };
+const fourthFilename = "0004_create_master_tables.sql";
+const fourthMigration = { version: "0004", filename: fourthFilename, status: "APPLIED",
+  checksum: createHash("sha256").update(readFileSync(new URL("../migrations/" + fourthFilename, import.meta.url), "utf8").replace(/\r\n/g, "\n")).digest("hex") };
 
-function createConnection(rows: unknown[] = [validMigration, secondMigration]) {
+function createConnection(rows: unknown[] = [validMigration, secondMigration, thirdMigration, fourthMigration]) {
   return {
     execute: vi.fn().mockResolvedValue([rows, []]),
     release: vi.fn(),
@@ -151,7 +157,7 @@ describe("System APIs", () => {
         {
           ...validMigration,
           checksum: "0".repeat(64),
-        }, secondMigration,
+        }, secondMigration, thirdMigration, fourthMigration,
       ]),
     );
 
@@ -166,7 +172,7 @@ describe("System APIs", () => {
         {
           ...validMigration,
           status: "PENDING",
-        }, secondMigration,
+        }, secondMigration, thirdMigration, fourthMigration,
       ]),
     );
 
@@ -252,7 +258,15 @@ describe("Database readiness timeout", () => {
 });
 
 it("rejects readiness when authentication migration is absent", async () => {
-  useConnection(createConnection([validMigration]));
+  useConnection(createConnection([validMigration, thirdMigration]));
+  expect(await checkDatabaseReadiness()).toBe(false);
+});
+it("rejects readiness when settings migration is absent", async () => {
+  useConnection(createConnection([validMigration, secondMigration, fourthMigration]));
+  expect(await checkDatabaseReadiness()).toBe(false);
+});
+it("rejects readiness when master migration is absent", async () => {
+  useConnection(createConnection([validMigration, secondMigration, thirdMigration]));
   expect(await checkDatabaseReadiness()).toBe(false);
 });
 
@@ -264,6 +278,10 @@ it("rejects missing migration file without acquiring a connection", async () => 
   expect(getConnection).not.toHaveBeenCalled();
 });
 it.each([{checksum: "bad"}, {status: "PENDING"}, {filename: "wrong.sql"}])("rejects invalid second migration %j", async change => {
-  useConnection(createConnection([validMigration, {...secondMigration, ...change}]));
+  useConnection(createConnection([validMigration, {...secondMigration, ...change}, thirdMigration, fourthMigration]));
+  expect(await checkDatabaseReadiness()).toBe(false);
+});
+it.each([{checksum: "bad"}, {status: "PENDING"}, {filename: "wrong.sql"}])("rejects invalid settings migration %j", async change => {
+  useConnection(createConnection([validMigration, secondMigration, {...thirdMigration, ...change}, fourthMigration]));
   expect(await checkDatabaseReadiness()).toBe(false);
 });

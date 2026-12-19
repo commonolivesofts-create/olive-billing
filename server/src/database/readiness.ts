@@ -7,7 +7,12 @@ import { pool } from "./pool.js";
 
 const READINESS_TIMEOUT_MS = 3000;
 
-const required = ["0001_schema_migrations.sql", "0002_create_authentication_tables.sql"];
+const required = [
+  "0001_schema_migrations.sql",
+  "0002_create_authentication_tables.sql",
+  "0003_create_settings_tables.sql",
+  "0004_create_master_tables.sql",
+];
 
 interface MigrationRow extends RowDataPacket {
   version: string;
@@ -48,7 +53,7 @@ export async function checkDatabaseReadiness(readMigration: (url: URL) => string
       const [rows] = await connection.execute<MigrationRow[]>(
         `SELECT version, filename, checksum, status
          FROM schema_migrations
-         WHERE version IN (?, ?)`,
+         WHERE version IN (${expected.map(() => "?").join(", ")})`,
         expected.map(item => item.version),
       );
 

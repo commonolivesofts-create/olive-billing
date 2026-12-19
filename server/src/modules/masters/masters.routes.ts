@@ -1,9 +1,9 @@
-import { timingSafeEqual } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import type { ZodType } from "zod";
 import { ERROR_CODES } from "../../constants/error-codes.js";
 import { AppError } from "../../utils/app-error.js";
 import { sendSuccess } from "../../utils/api-response.js";
+import { csrfProtection } from "../../middleware/csrf.js";
 import { findAuthUserById } from "../auth/user.repository.js";
 import { customerSchema, serviceSchema, taxRateSchema, listSchema, masterId, statusSchema } from "./masters.schemas.js";
 import { listMasters, getMaster, saveMaster, changeMasterStatus, type MasterKind, type MasterInput } from "./masters.repository.js";
@@ -16,34 +16,7 @@ const authenticated: RequestHandler = async (req, res, next) => {
     throw new AppError(401, ERROR_CODES.UNAUTHENTICATED, "Authentication required.");
   next();
 };
-const csrf: RequestHandler = (req, _res, next) => {
-  const expected = Buffer.from(req.session.csrfToken ?? "");
-  const supplied = Buffer.from(req.get("X-CSRF-Token") ?? "");
-  if (!expected.length || expected.length !== supplied.length || !timingSafeEqual(expected, supplied))
-    throw new AppError(403, ERROR_CODES.CSRF_INVALID, "Invalid CSRF token.");
-  // Existing architecture uses relative same-origin requests. Reject browser cross-site writes.
-  if (req.get("Sec-Fetch-Site") === "cross-site")
-    throw new AppError(403, ERROR_CODES.FORBIDDEN, "Cross-site request rejected.");
-  const originHeader = req.get("Origin");
-  const refererHeader = req.get("Referer");
-  if (originHeader || refererHeader) {
-    const allowed = new Set<string>();
-    if (process.env.NODE_ENV !== "production") {
-      allowed.add("http://localhost:5173");
-      allowed.add("http://127.0.0.1:5173");
-    }
-    try {
-      if (process.env.APP_ORIGIN?.trim()) allowed.add(new URL(process.env.APP_ORIGIN).origin);
-      const origin = new URL(originHeader ?? refererHeader!).origin;
-      if (!allowed.has(origin)) throw new Error("Untrusted origin");
-    } catch {
-      throw new AppError(403, ERROR_CODES.FORBIDDEN, "Untrusted request origin.");
-    }
-  }
-  if (!req.is("application/json"))
-    throw new AppError(415, ERROR_CODES.BAD_REQUEST, "JSON request body required.");
-  next();
-};
+const csrf = csrfProtection();
 function validate<T>(schema: ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, "Validation failed",

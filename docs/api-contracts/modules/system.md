@@ -210,3 +210,7 @@ No endpoint, response schema, source code or OpenAPI specification changes are a
 The historical P01 snapshot above is retained for traceability. PR #4 is merged in the inspected branch ancestry; explicit formal P01 acceptance is not established by this inventory alone. The owner separately authorized BE-02.02 test-only migration, grants and live persistence testing. This limited authorization supersedes earlier pending-authorization statements for that task only. Full P02 integration, development migration and publication remain gated.
 
 Current backend implementation requires both migrations 0001 and 0002, each with matching filename, normalized checksum and APPLIED status. Missing/unreadable migration files fail readiness with the unavailable response. Database deadline remains 3000 ms, excluding file reading/hashing. Health and readiness HTTP 200 verified in the isolated test environment. Joint contract review remains required for publication; no response schema change proposed.
+
+## P03/P04 readiness update - 19 December 2026
+
+Current backend implementation validates migrations 0001, 0002, 0003 and 0004 (filename, normalized SHA-256 checksum and APPLIED status). Response envelopes, status codes and the 3000 ms database deadline are unchanged. In TEST the applied migrations and checksums match; `/ready` remains HTTP 503 until the authorized runtime `SELECT` grant on `schema_migrations` is applied. No migration or grant was executed by this documentation update.

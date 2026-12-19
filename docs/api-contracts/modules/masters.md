@@ -1,6 +1,8 @@
-# P04 Masters API contract v0.1.0
+# P04 Masters API contract v0.2.0 (approved for implementation)
 
-Status: implementation candidate for joint Shahid/Rizwan review. Source baseline: `37c6dc682e68b54dbf3435b0488629cdd5345eec`. Approved business scope MVP-08, MVP-09, MVP-10 from `docs/requirements/mvp-scope.md`. No other master modules are in the approved MVP. This document is the exact contract for the candidate backend; joint acceptance and live TEST database verification are pending.
+Status: approved shared implementation contract (NEXT-002, 19 December 2026). Owners: Rizwan (frontend), Shahid backend agent. Source baseline: `37c6dc682e68b54dbf3435b0488629cdd5345eec`. Approved business scope MVP-08, MVP-09, MVP-10 from `docs/requirements/mvp-scope.md`. No other master modules are in the approved MVP. The P04 backend implementation (`4d48499`) matches this contract; live TEST verification is recorded prior evidence.
+
+> **NEXT-002 closure note — 19 December 2026:** Approved decision O-3 enforces unique Customer and Tax Rate names for the MVP. The remaining joint technical items are accepted as implemented: server-generated immutable `CUS-<UUID>` customer code, optional service category, nullable `taxRateId`, uppercase enum tokens, ISO date-only fields and direct data objects. No P04 frontend exists on any inspected branch (latest `origin/feature/frontend-authentication` at `29f8133`); the frontend alignment section below is the NEXT-004 implementation specification. See `docs/requirements/Olive_Billing_MVP_Requirements_Status_Agent_Handoff.md` section 3.3.
 
 ## Endpoint inventory
 
@@ -174,4 +176,4 @@ The earlier Masters preview from 17 December uses the customer fields name/conta
 
 Migration 0004 creates customers, tax_rates and services with InnoDB, foreign key and unique/check constraints. The service tax FK restricts deletion. No changes to P02/P03 migrations. Writes and redacted audit records are in one transaction. Tax eligibility checks lock relevant rows; database lock conflicts return 409. Master updates use complete PUT replacement and row locking; no version precondition is required for these non-issued master records. Later invoice/payment phases must implement their approved financial versioning and immutable snapshots.
 
-Technical decisions requiring joint confirmation: customer and tax name uniqueness, generated customer code, optional service category (present in frontend preview), nullable tax selection, explicit name/code/date format and enum mappings. The final frontend source was not in the uploaded backend archive; the mapping above was checked against the earlier frontend preview package. Joint compatibility and acceptance remain open.
+Technical decisions confirmed at NEXT-002 (19 December 2026): customer and tax-rate name uniqueness is required for the MVP (O-3); generated immutable `CUS-<UUID>` customer code; optional nullable service category; nullable `taxRateId` (null means no default tax, not zero tax); uppercase machine-token enums and `YYYY-MM-DD` date-only strings. The frontend alignment mapping above is the approved NEXT-004 implementation specification; P04 frontend source remains to be built.

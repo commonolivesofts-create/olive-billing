@@ -163,6 +163,54 @@ describe("Centralized API client", () => {
     expect(headers.has("X-CSRF-Token")).toBe(false);
   });
 
+  it("sends FormData without a manual Content-Type header and preserves CSRF", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(successResponse());
+
+    vi.stubGlobal("fetch", fetchMock);
+    setCsrfToken("csrf-fixture-value");
+
+    const formData = new FormData();
+    formData.append(
+      "file",
+      new File([new Uint8Array([1, 2, 3, 4])], "sample.png", {
+        type: "image/png",
+      }),
+    );
+
+    const result = await apiRequest("/settings/company/logo", schema, {
+      method: "POST",
+      body: formData,
+    });
+
+    const [url, options] = fetchMock.mock.calls[0];
+    const headers = new Headers(options.headers);
+
+    expect(url).toBe("/api/v1/settings/company/logo");
+    expect(options.method).toBe("POST");
+    expect(options.body).toBe(formData);
+    expect(options.credentials).toBe("same-origin");
+    expect(options.cache).toBe("no-store");
+    expect(options.redirect).toBe("error");
+    expect(headers.get("Accept")).toBe("application/json");
+    expect(headers.get("X-CSRF-Token")).toBe("csrf-fixture-value");
+    expect(headers.has("Content-Type")).toBe(false);
+    expect(result.data).toEqual({ status: "healthy" });
+  });
+
+  it("rejects a FormData body on GET requests", async () => {
+    const formData = new FormData();
+
+    await expect(
+      apiRequest("/health", schema, {
+        method: "GET",
+        body: formData,
+      }),
+    ).rejects.toMatchObject({
+      kind: "configuration",
+      code: "INVALID_REQUEST",
+    });
+  });
+
   it("rejects an unexpected empty response", async () => {
     vi.stubGlobal(
       "fetch",

@@ -25,8 +25,8 @@ export const NAVIGATION_ITEMS = [
   {
     id: "customers",
     label: "Customers",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.CUSTOMERS,
+    enabled: true,
   },
   {
     id: "invoices",
@@ -49,8 +49,8 @@ export const NAVIGATION_ITEMS = [
   {
     id: "masters",
     label: "Masters",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.MASTERS,
+    enabled: true,
   },
   {
     id: "reports",

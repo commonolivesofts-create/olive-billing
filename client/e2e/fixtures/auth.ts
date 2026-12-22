@@ -134,6 +134,56 @@ export async function mockAuthentication(
     return failure(404, "NOT_FOUND");
   });
 
+  await page.route("**/api/v1/masters/**", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const url = new URL(request.url());
+    const path = url.pathname;
+
+    const requestId = "00000000-0000-4000-8000-000000000001";
+    const headers = {
+      "Cache-Control": "no-store",
+      "X-Request-Id": requestId,
+    };
+
+    if (method === "GET" && /\/masters\/(customers|services|tax-rates)$/.test(path)) {
+      const pageParam = Number(url.searchParams.get("page") ?? "1");
+      const limitParam = Number(url.searchParams.get("limit") ?? "25");
+      return route.fulfill({
+        status: 200,
+        headers,
+        json: {
+          success: true,
+          message: "Master records retrieved.",
+          data: [],
+          meta: {
+            pagination: {
+              page: pageParam,
+              limit: limitParam,
+              totalRecords: 0,
+              totalPages: 0,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            },
+          },
+          requestId,
+        },
+      });
+    }
+
+    return route.fulfill({
+      status: 404,
+      headers,
+      json: {
+        success: false,
+        message: "Not found",
+        data: null,
+        error: { code: "NOT_FOUND", details: [] },
+        requestId,
+      },
+    });
+  });
+
   return {
     calls,
 

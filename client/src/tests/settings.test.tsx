@@ -1,15 +1,76 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import SettingsPage from "../pages/settings/SettingsPage";
 
+const requestId = "00000000-0000-4000-8000-000000000200";
+
+function stubEmptySettingsFetch() {
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input.toString();
+
+    let data: unknown = {};
+    if (url.endsWith("/settings/company")) {
+      data = { company: null };
+    } else if (url.endsWith("/settings/billing")) {
+      data = { billing: null };
+    } else if (url.endsWith("/settings/banks")) {
+      data = { banks: [] };
+    } else if (url.endsWith("/settings/tax")) {
+      data = { tax: null };
+    } else if (url.endsWith("/settings/email")) {
+      data = { email: null };
+    }
+
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          success: true,
+          message: "Success",
+          data,
+          requestId,
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Request-Id": requestId,
+          },
+        },
+      ),
+    );
+  });
+
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderSettingsPage() {
+  stubEmptySettingsFetch();
+
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+
+  return render(
+    <QueryClientProvider client={client}>
+      <SettingsPage />
+    </QueryClientProvider>,
+  );
+}
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("Settings page", () => {
-  it("renders the approved P03 settings sections", () => {
-    render(<SettingsPage />);
+  it("renders the approved P03 settings sections", async () => {
+    renderSettingsPage();
 
     expect(
       screen.getByRole("heading", { name: "Settings", level: 1 }),
@@ -35,10 +96,14 @@ describe("Settings page", () => {
     expect(
       screen.getByRole("button", { name: "Email Settings" }),
     ).toBeInTheDocument();
+
+    expect(
+      await screen.findByRole("textbox", { name: /Legal Name/i }),
+    ).toBeInTheDocument();
   });
 
-  it("opens Company Profile by default", () => {
-    render(<SettingsPage />);
+  it("opens Company Profile by default", async () => {
+    renderSettingsPage();
 
     expect(
       screen.getByRole("button", { name: "Company Profile" }),
@@ -47,10 +112,14 @@ describe("Settings page", () => {
     expect(
       screen.getByRole("heading", { name: "Company Profile", level: 2 }),
     ).toBeInTheDocument();
+
+    expect(
+      await screen.findByRole("textbox", { name: /Legal Name/i }),
+    ).toBeInTheDocument();
   });
 
-  it("switches between settings sections", () => {
-    render(<SettingsPage />);
+  it("switches between settings sections", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
 
@@ -65,77 +134,83 @@ describe("Settings page", () => {
     expect(
       screen.getByRole("button", { name: "Company Profile" }),
     ).not.toHaveAttribute("aria-current");
+
+    expect(
+      await screen.findByText("No bank accounts configured"),
+    ).toBeInTheDocument();
   });
 
-  it("renders all approved Company Profile fields", () => {
-    render(<SettingsPage />);
+  it("renders all approved Company Profile fields", async () => {
+    renderSettingsPage();
 
-    const fieldLabels = [
-      "Legal Name",
-      "GST Registration Status",
-      "GSTIN",
-      "PAN",
-      "CIN",
-      "Billing Address",
-      "State",
-      "PIN Code",
-      "Country",
-      "Email",
-      "Phone",
-    ];
+    expect(
+      await screen.findByRole("textbox", { name: /Legal Name/i }),
+    ).toBeInTheDocument();
 
-    for (const label of fieldLabels) {
+    for (const label of [
+      /Legal Name/i,
+      /GSTIN/i,
+      /PAN/i,
+      /CIN/i,
+      /Billing Address/i,
+      /State/i,
+      /PIN Code/i,
+      /Country/i,
+      /Email/i,
+      /Phone/i,
+    ]) {
       expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
     }
 
+    expect(
+      screen.getByRole("combobox", { name: /GST Registration Status/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Company Logo")).toBeInTheDocument();
     expect(screen.getByText("Authorized Signature")).toBeInTheDocument();
   });
 
-  it("keeps Company Profile fields empty and read-only", () => {
-    render(<SettingsPage />);
+  it("enables Company Profile editing and saving when unconfigured", async () => {
+    renderSettingsPage();
 
-    const legalName = screen.getByRole("textbox", {
-      name: "Legal Name",
+    const legalName = await screen.findByRole("textbox", {
+      name: /Legal Name/i,
     });
-
     const billingAddress = screen.getByRole("textbox", {
-      name: "Billing Address",
+      name: /Billing Address/i,
     });
 
     expect(legalName).toHaveValue("");
-    expect(legalName).toHaveAttribute("readonly");
-
+    expect(legalName).not.toHaveAttribute("readonly");
     expect(billingAddress).toHaveValue("");
-    expect(billingAddress).toHaveAttribute("readonly");
+    expect(billingAddress).not.toHaveAttribute("readonly");
 
     expect(
-      screen.queryByRole("button", { name: /save|update/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Save Company Profile" }),
+    ).toBeInTheDocument();
   });
 
-  it("shows Company Profile only when its section is selected", () => {
-    render(<SettingsPage />);
+  it("shows Company Profile only when its section is selected", async () => {
+    renderSettingsPage();
 
     expect(
-      screen.getByRole("textbox", { name: "Legal Name" }),
+      await screen.findByRole("textbox", { name: /Legal Name/i }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
 
     expect(
-      screen.queryByRole("textbox", { name: "Legal Name" }),
+      screen.queryByRole("textbox", { name: /Legal Name/i }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Company Profile" }));
 
     expect(
-      screen.getByRole("textbox", { name: "Legal Name" }),
+      await screen.findByRole("textbox", { name: /Legal Name/i }),
     ).toBeInTheDocument();
   });
 
-  it("renders all approved Invoice Settings fields", () => {
-    render(<SettingsPage />);
+  it("renders all approved Invoice Settings fields", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
 
@@ -143,80 +218,72 @@ describe("Settings page", () => {
       screen.getByRole("heading", { name: "Invoice Settings", level: 2 }),
     ).toBeInTheDocument();
 
-    const fieldLabels = [
-      "Financial Year",
-      "Invoice Prefix",
-      "Starting Number",
-      "Padding",
-      "Credit Note Prefix",
-      "Debit Note Prefix",
-      "Due Days",
-      "Currency",
-      "Terms",
-      "Notes",
-    ];
+    expect(
+      await screen.findByRole("textbox", { name: /Financial Year/i }),
+    ).toBeInTheDocument();
 
-    for (const label of fieldLabels) {
+    for (const label of [
+      /Financial Year/i,
+      /Invoice Prefix/i,
+      /Credit Note Prefix/i,
+      /Debit Note Prefix/i,
+      /Currency/i,
+      /Terms/i,
+      /Notes/i,
+      /Invoice Footer/i,
+    ]) {
       expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
     }
-  });
 
-  it("keeps Invoice Settings empty and read-only", () => {
-    render(<SettingsPage />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
-
-    const fieldLabels = [
-      "Financial Year",
-      "Invoice Prefix",
-      "Starting Number",
-      "Padding",
-      "Credit Note Prefix",
-      "Debit Note Prefix",
-      "Due Days",
-      "Currency",
-      "Terms",
-      "Notes",
-    ];
-
-    for (const label of fieldLabels) {
-      const field = screen.getByRole("textbox", { name: label });
-
-      expect(field).toHaveValue("");
-      expect(field).toHaveAttribute("readonly");
+    for (const label of [/Starting Number/i, /Padding/i, /Due Days/i]) {
+      expect(
+        screen.getByRole("spinbutton", { name: label }),
+      ).toBeInTheDocument();
     }
-
-    expect(
-      screen.queryByRole("button", { name: /save|update/i }),
-    ).not.toBeInTheDocument();
   });
 
-  it("shows Invoice Settings only when its section is selected", () => {
-    render(<SettingsPage />);
+  it("enables Invoice Settings editing and saving", async () => {
+    renderSettingsPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
+
+    const financialYear = await screen.findByRole("textbox", {
+      name: /Financial Year/i,
+    });
+
+    expect(financialYear).toHaveValue("");
+    expect(financialYear).not.toHaveAttribute("readonly");
+    expect(
+      screen.getByRole("button", { name: "Save Invoice Settings" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows Invoice Settings only when its section is selected", async () => {
+    renderSettingsPage();
 
     expect(
-      screen.queryByRole("textbox", { name: "Invoice Prefix" }),
+      screen.queryByRole("textbox", { name: /Invoice Prefix/i }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
 
     expect(
-      screen.getByRole("textbox", { name: "Invoice Prefix" }),
+      await screen.findByRole("textbox", { name: /Invoice Prefix/i }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Company Profile" }));
 
     expect(
-      screen.queryByRole("textbox", { name: "Invoice Prefix" }),
+      screen.queryByRole("textbox", { name: /Invoice Prefix/i }),
     ).not.toBeInTheDocument();
 
     expect(
-      screen.getByRole("textbox", { name: "Legal Name" }),
+      await screen.findByRole("textbox", { name: /Legal Name/i }),
     ).toBeInTheDocument();
   });
 
-  it("renders all approved Bank Details fields", () => {
-    render(<SettingsPage />);
+  it("renders all approved Bank Details fields when adding an account", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
 
@@ -224,74 +291,75 @@ describe("Settings page", () => {
       screen.getByRole("heading", { name: "Bank Details", level: 2 }),
     ).toBeInTheDocument();
 
-    const fieldLabels = [
-      "Bank Name",
-      "Account Holder",
-      "Account Number",
-      "IFSC",
-      "SWIFT",
-      "Branch",
-      "UPI ID",
-    ];
+    const addButtons = await screen.findAllByRole("button", {
+      name: "Add Bank Account",
+    });
+    fireEvent.click(addButtons[0]);
 
-    for (const label of fieldLabels) {
+    for (const label of [
+      /Bank Name/i,
+      /Account Holder/i,
+      /Account Number/i,
+      /IFSC/i,
+      /SWIFT/i,
+      /Branch/i,
+      /UPI ID/i,
+    ]) {
       expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
     }
+
+    expect(
+      screen.getByRole("checkbox", { name: /Set as default bank account/i }),
+    ).toBeInTheDocument();
   });
 
-  it("keeps Bank Details empty and read-only", () => {
-    render(<SettingsPage />);
+  it("shows empty Bank Details state and opens editable creation form", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
 
-    const fieldLabels = [
-      "Bank Name",
-      "Account Holder",
-      "Account Number",
-      "IFSC",
-      "SWIFT",
-      "Branch",
-      "UPI ID",
-    ];
-
-    for (const label of fieldLabels) {
-      const field = screen.getByRole("textbox", { name: label });
-
-      expect(field).toHaveValue("");
-      expect(field).toHaveAttribute("readonly");
-    }
-
     expect(
-      screen.queryByRole("button", { name: /save|update/i }),
-    ).not.toBeInTheDocument();
+      await screen.findByText("No bank accounts configured"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Add Bank Account" })[0],
+    );
+
+    const bankName = screen.getByRole("textbox", { name: /Bank Name/i });
+    expect(bankName).toHaveValue("");
+    expect(bankName).not.toHaveAttribute("readonly");
+    expect(
+      screen.getByRole("button", { name: "Save Bank Account" }),
+    ).toBeInTheDocument();
   });
 
-  it("shows Bank Details only when its section is selected", () => {
-    render(<SettingsPage />);
+  it("shows Bank Details only when its section is selected", async () => {
+    renderSettingsPage();
 
     expect(
-      screen.queryByRole("textbox", { name: "Bank Name" }),
+      screen.queryByRole("heading", { name: "Bank Details", level: 2 }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
 
     expect(
-      screen.getByRole("textbox", { name: "Bank Name" }),
+      await screen.findByText("No bank accounts configured"),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Invoice Settings" }));
 
     expect(
-      screen.queryByRole("textbox", { name: "Bank Name" }),
+      screen.queryByText("No bank accounts configured"),
     ).not.toBeInTheDocument();
 
     expect(
-      screen.getByRole("textbox", { name: "Invoice Prefix" }),
+      await screen.findByRole("textbox", { name: /Invoice Prefix/i }),
     ).toBeInTheDocument();
   });
 
-  it("renders all approved GST / Export fields", () => {
-    render(<SettingsPage />);
+  it("renders all approved GST / Export fields", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
 
@@ -299,68 +367,70 @@ describe("Settings page", () => {
       screen.getByRole("heading", { name: "GST / Export", level: 2 }),
     ).toBeInTheDocument();
 
-    const fieldLabels = [
-      "IRN Applicability",
-      "LUT Reference",
-      "LUT Validity",
-      "Export Tax Treatment",
-    ];
-
-    for (const label of fieldLabels) {
-      expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
-    }
+    expect(
+      await screen.findByRole("combobox", { name: /IRN Applicability/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: /Export Tax Treatment/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /LUT Reference/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/LUT Valid From/i)).toHaveAttribute(
+      "type",
+      "date",
+    );
+    expect(screen.getByLabelText(/LUT Valid To/i)).toHaveAttribute(
+      "type",
+      "date",
+    );
   });
 
-  it("keeps GST / Export fields empty and read-only", () => {
-    render(<SettingsPage />);
+  it("enables GST / Export editing and saving with default pending states", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
 
-    const fieldLabels = [
-      "IRN Applicability",
-      "LUT Reference",
-      "LUT Validity",
-      "Export Tax Treatment",
-    ];
+    const irnSelect = await screen.findByRole("combobox", {
+      name: /IRN Applicability/i,
+    });
+    const exportSelect = screen.getByRole("combobox", {
+      name: /Export Tax Treatment/i,
+    });
 
-    for (const label of fieldLabels) {
-      const field = screen.getByRole("textbox", { name: label });
-
-      expect(field).toHaveValue("");
-      expect(field).toHaveAttribute("readonly");
-    }
-
+    expect(irnSelect).toHaveValue("PENDING_CONFIRMATION");
+    expect(exportSelect).toHaveValue("PENDING_CONFIRMATION");
     expect(
-      screen.queryByRole("button", { name: /save|update/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Save GST / Export Settings" }),
+    ).toBeInTheDocument();
   });
 
-  it("shows GST / Export only when its section is selected", () => {
-    render(<SettingsPage />);
+  it("shows GST / Export only when its section is selected", async () => {
+    renderSettingsPage();
 
     expect(
-      screen.queryByRole("textbox", { name: "IRN Applicability" }),
+      screen.queryByRole("combobox", { name: /IRN Applicability/i }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
 
     expect(
-      screen.getByRole("textbox", { name: "IRN Applicability" }),
+      await screen.findByRole("combobox", { name: /IRN Applicability/i }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Bank Details" }));
 
     expect(
-      screen.queryByRole("textbox", { name: "IRN Applicability" }),
+      screen.queryByRole("combobox", { name: /IRN Applicability/i }),
     ).not.toBeInTheDocument();
 
     expect(
-      screen.getByRole("textbox", { name: "Bank Name" }),
+      await screen.findByText("No bank accounts configured"),
     ).toBeInTheDocument();
   });
 
-  it("renders all approved Email Settings fields", () => {
-    render(<SettingsPage />);
+  it("renders all approved Email Settings fields", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Email Settings" }));
 
@@ -368,64 +438,57 @@ describe("Settings page", () => {
       screen.getByRole("heading", { name: "Email Settings", level: 2 }),
     ).toBeInTheDocument();
 
-    const fieldLabels = [
-      "Host",
-      "Port",
-      "Encryption",
-      "Username",
-      "From Name",
-      "From Email",
-      "Test Recipient",
-    ];
+    expect(
+      await screen.findByRole("textbox", { name: /Host/i }),
+    ).toBeInTheDocument();
 
-    for (const label of fieldLabels) {
+    for (const label of [
+      /Host/i,
+      /Username/i,
+      /From Name/i,
+      /From Email/i,
+      /Test Recipient/i,
+    ]) {
       expect(screen.getByRole("textbox", { name: label })).toBeInTheDocument();
     }
 
-    expect(screen.getByLabelText("Password")).toHaveAttribute(
+    expect(
+      screen.getByRole("spinbutton", { name: /Port/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: /Encryption/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Password/i)).toHaveAttribute(
       "type",
       "password",
     );
   });
 
-  it("keeps Email Settings empty and read-only without actions", () => {
-    render(<SettingsPage />);
+  it("enables Email Settings editing, write-only password, and test email action", async () => {
+    renderSettingsPage();
 
     fireEvent.click(screen.getByRole("button", { name: "Email Settings" }));
 
-    const fieldLabels = [
-      "Host",
-      "Port",
-      "Encryption",
-      "Username",
-      "Password",
-      "From Name",
-      "From Email",
-      "Test Recipient",
-    ];
+    const host = await screen.findByRole("textbox", { name: /Host/i });
+    const password = screen.getByLabelText(/^Password/i);
 
-    for (const label of fieldLabels) {
-      const field = screen.getByLabelText(label);
-
-      expect(field).toHaveValue("");
-      expect(field).toHaveAttribute("readonly");
-    }
-
-    expect(screen.getByLabelText("Password")).toHaveAttribute(
-      "type",
-      "password",
-    );
-
+    expect(host).toHaveValue("");
+    expect(host).not.toHaveAttribute("readonly");
+    expect(password).toHaveValue("");
+    expect(password).not.toHaveAttribute("readonly");
     expect(
-      screen.queryByRole("button", { name: /save|update|send|test email/i }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Save Email Settings" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Send Test Email" }),
+    ).toBeInTheDocument();
   });
 
-  it("shows Email Settings only when selected", () => {
-    render(<SettingsPage />);
+  it("shows Email Settings only when selected", async () => {
+    renderSettingsPage();
 
     expect(
-      screen.queryByRole("textbox", { name: "Host" }),
+      screen.queryByRole("textbox", { name: /Host/i }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Email Settings" }));
@@ -434,16 +497,18 @@ describe("Settings page", () => {
       screen.getByRole("button", { name: "Email Settings" }),
     ).toHaveAttribute("aria-current", "page");
 
-    expect(screen.getByRole("textbox", { name: "Host" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("textbox", { name: /Host/i }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "GST / Export" }));
 
     expect(
-      screen.queryByRole("textbox", { name: "Host" }),
+      screen.queryByRole("textbox", { name: /Host/i }),
     ).not.toBeInTheDocument();
 
     expect(
-      screen.getByRole("textbox", { name: "IRN Applicability" }),
+      await screen.findByRole("combobox", { name: /IRN Applicability/i }),
     ).toBeInTheDocument();
   });
 });

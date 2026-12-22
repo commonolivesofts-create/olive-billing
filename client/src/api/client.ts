@@ -94,7 +94,7 @@ export async function apiRequest<T>(
     Accept: "application/json",
   });
 
-  let body: string | undefined;
+  let body: BodyInit | undefined;
 
   try {
     if (options.body !== undefined) {
@@ -102,13 +102,17 @@ export async function apiRequest<T>(
         throw new Error("GET cannot contain a body.");
       }
 
-      body = JSON.stringify(options.body);
+      if (typeof FormData !== "undefined" && options.body instanceof FormData) {
+        body = options.body;
+      } else {
+        body = JSON.stringify(options.body);
 
-      if (body === undefined) {
-        throw new Error("Invalid JSON body.");
+        if (body === undefined) {
+          throw new Error("Invalid JSON body.");
+        }
+
+        headers.set("Content-Type", "application/json");
       }
-
-      headers.set("Content-Type", "application/json");
     }
 
     if (method !== "GET") {

@@ -4,15 +4,7 @@ import { mockAuthentication } from "./fixtures/auth";
 test.beforeEach(async ({ page }) => {
   await mockAuthentication(page);
 });
-const unavailable = [
-  "Customers",
-  "Invoices",
-  "Billing Plans",
-  "Payments",
-  "Masters",
-  "Reports",
-  "Settings",
-];
+const unavailable = ["Invoices", "Billing Plans", "Payments", "Reports"];
 
 test("desktop dashboard and navigation reflect the approved foundation", async ({
   page,

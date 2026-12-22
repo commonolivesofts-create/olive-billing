@@ -16,6 +16,7 @@ import AppLayout from "../layouts/AppLayout";
 import LoginPage from "../pages/auth/LoginPage";
 import ChangePasswordPage from "../pages/auth/ChangePasswordPage";
 import SettingsPage from "../pages/settings/SettingsPage";
+import MastersPage from "../pages/masters/MastersPage";
 
 import { ROUTE_PATHS } from "./routePaths";
 
@@ -97,6 +98,8 @@ export default function AppRoutes() {
         />
 
         <Route path={ROUTE_PATHS.SETTINGS} element={<SettingsPage />} />
+        <Route path={ROUTE_PATHS.MASTERS} element={<MastersPage />} />
+        <Route path={ROUTE_PATHS.CUSTOMERS} element={<MastersPage />} />
       </Route>
 
       <Route path={ROUTE_PATHS.NOT_FOUND} element={<NotFoundPage />} />

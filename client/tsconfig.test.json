@@ -9,6 +9,7 @@
     "e2e/**/*.tsx",
     "vitest.config.ts",
     "playwright.config.ts",
-    "playwright.integration.config.ts"
+    "playwright.integration.config.ts",
+    "playwright.p04.config.ts"
   ]
 }

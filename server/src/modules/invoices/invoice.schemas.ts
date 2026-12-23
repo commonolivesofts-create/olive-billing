@@ -18,7 +18,7 @@ export const draftSchema = z.strictObject({
 });
 export type Draft = z.infer<typeof draftSchema>;
 export function financialYear(date:string):string { const y=Number(date.slice(0,4))-(Number(date.slice(5,7))<4?1:0); return `${y}-${String(y+1).slice(-2)}`; }
-export const listSchema = z.strictObject({page:z.coerce.number().int().min(1).max(1000000).default(1),limit:z.coerce.number().int().min(1).max(100).default(25),search:z.string().max(200).default(''),customerId:masterId.optional(),dateFrom:date.optional(),dateTo:date.optional(),financialYear:z.string().regex(/^\d{4}-\d{2}$/).optional(),status:z.enum(['DRAFT','PENDING_IRN','ISSUED','CANCELLED']).optional(),paymentStatus:z.enum(['UNPAID','NOT_APPLICABLE']).optional()});
+export const listSchema = z.strictObject({page:z.coerce.number().int().min(1).max(1000000).default(1),limit:z.coerce.number().int().min(1).max(100).default(25),search:z.string().max(200).default(''),customerId:masterId.optional(),dateFrom:date.optional(),dateTo:date.optional(),financialYear:z.string().regex(/^\d{4}-\d{2}$/).optional(),status:z.enum(['DRAFT','PENDING_IRN','ISSUED','CANCELLED']).optional(),paymentStatus:z.enum(['UNPAID','PARTIAL','PAID','NOT_APPLICABLE']).optional()});
 
 export const cancelSchema=z.strictObject({reason:text(500),cancellationReference:text(100).nullable().default(null)});
 export const irnSchema=z.strictObject({irn:z.string().regex(/^[a-fA-F0-9]{64}$/),ackNo:z.string().regex(/^\d{1,40}$/),ackAt:z.iso.datetime(),signedQr:text(10000),signedResponse:text(30000),verifiedAgainstApprovedIrp:z.literal(true)});

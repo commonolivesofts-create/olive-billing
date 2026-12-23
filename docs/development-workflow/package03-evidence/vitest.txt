@@ -1,0 +1,10 @@
+RUN  v5.1.2 /workspace/scratch/49f3ac5fcc32/base01/server
+
+
+ Test Files  34 passed (34)
+      Tests  405 passed (405)
+   Start at  16:29:42
+   Duration  12.86s (import 59%, tests 35%, transform 4%, worker 2%)
+
+    Isolate  34 workers spawned · ~153ms startup each (spawn + environment, per file)
+             at least ~5.05s faster with isolate: false — reuses workers across files instead of one per file

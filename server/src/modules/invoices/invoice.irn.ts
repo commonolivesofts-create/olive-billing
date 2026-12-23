@@ -6,7 +6,7 @@ import {AppError} from '../../utils/app-error.js';
  * public key and confirm the exact payload mapping for the approved IRP.
  */
 const reject=():never=>{throw new AppError(422,'VALIDATION_ERROR','IRP signature or invoice binding failed.');};
-export function verifySignedQr(token:string,key:string,expected:{irn:string;invoiceNo:string;date:string;seller:string;buyer:string|null;total:string}){
+export function verifySignedQr(token:string,key:string,expected:{irn:string;invoiceNo:string;date:string;seller:string;buyer:string|null;total:string;documentType?:'INV'|'CRN'|'DBN'}){
  try{
   const parts=token.split('.');if(parts.length!==3||parts.some(p=>!p||!/^[A-Za-z0-9_-]+$/.test(p)))return reject();
   const h=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));
@@ -19,7 +19,7 @@ export function verifySignedQr(token:string,key:string,expected:{irn:string;invo
   const total=String(d.TotInvVal);
   // Compare decimal amounts without binary floating point arithmetic.
   const decimal=(s:string)=>{if(!/^\d+(?:\.\d{1,2})?$/.test(s))return null;const [w,f='']=s.split('.');return BigInt(w)*100n+BigInt(f.padEnd(2,'0'));};
-  if(String(d.Irn).toLowerCase()!==expected.irn.toLowerCase()||d.DocNo!==expected.invoiceNo||d.DocTyp!=='INV'||d.DocDt!==date||d.SellerGstin!==expected.seller||d.BuyerGstin!==(expected.buyer??'URP')||decimal(total)===null||decimal(total)!==decimal(expected.total))return reject();
+  if(String(d.Irn).toLowerCase()!==expected.irn.toLowerCase()||d.DocNo!==expected.invoiceNo||d.DocTyp!==(expected.documentType??'INV')||d.DocDt!==date||d.SellerGstin!==expected.seller||d.BuyerGstin!==(expected.buyer??'URP')||decimal(total)===null||decimal(total)!==decimal(expected.total))return reject();
  }catch{return reject();}
 }
 export function verifyConfiguredQr(token:string,expected:Parameters<typeof verifySignedQr>[2]){

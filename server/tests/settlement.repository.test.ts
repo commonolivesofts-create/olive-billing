@@ -1,0 +1,38 @@
+import {describe,it,expect,beforeEach,vi} from 'vitest';
+const m=vi.hoisted(()=>({execute:vi.fn()}));
+vi.mock('../src/database/transaction.js',()=>({withTransaction:(f:(c:unknown)=>unknown)=>f({execute:m.execute})}));
+import {recordPayment,reversePayment,previewNote,issueNote} from '../src/modules/settlements/settlements.repository.js';
+const actor={userId:'1',requestId:'test'};
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const invoice={id:'1',status:'ISSUED',grand_total:'100.00',invoice_date:today,due_date:today,currency:'INR'};
+const receipt={requestKey:crypto.randomUUID(),receiptDate:today,receivedAmount:'50',tdsAmount:'0',receivedInr:null,paymentMode:'UPI' as const,reference:null,notes:null};
+const row={id:'7',invoice_id:'1',receipt_date:today,received_amount:'50.00',tds_amount:'0.00',received_inr:null,payment_mode:'UPI',reference:null,notes:null,request_key:receipt.requestKey,status:'ACTIVE'};
+const source={id:'4',quantity:'2.000000',taxable_amount:'100.00',gst_rate:'0.000000',cgst_amount:'0.00',sgst_utgst_amount:'0.00',igst_amount:'0.00',description:'TEST',sac_code:null};
+const correction={type:'CREDIT' as const,noteDate:today,reason:'TEST',lines:[{invoiceLineId:'4',quantity:null,taxableAmount:'60',adjustTax:true}]};
+let saved:any[],pending:boolean,credits:any[],status:string;
+beforeEach(()=>{saved=[];pending=false;credits=[];status='ISSUED';m.execute.mockImplementation(async(sql:string,args:any[]=[])=>{
+ if(sql.startsWith('SELECT * FROM invoices'))return [[{...invoice,status}],[]];
+ if(sql.includes('WHERE request_key='))return [saved,[]];
+ if(sql.includes('SELECT received_amount'))return [saved.filter(x=>x.status==='ACTIVE'),[]];
+ if(sql.includes('SELECT type,total'))return [[],[]];
+ if(sql.includes("status='PENDING_IRN'"))return [pending?[{id:'1'}]:[],[]];
+ if(sql.includes('FROM invoice_lines'))return [[source],[]];
+ if(sql.includes('FROM adjustment_note_lines l JOIN'))return [credits,[]];
+ if(sql.startsWith('INSERT INTO invoice_payments'))saved=[row];
+ if(sql.includes('LAST_INSERT_ID'))return [[{id:'7'}],[]];
+ if(sql.startsWith('SELECT * FROM invoice_payments'))return [saved,[]];
+ if(sql.startsWith('UPDATE invoice_payments'))saved=[{...row,status:'REVERSED',reversal_date:today,reversal_reason:'TEST reversal'}];
+ if(sql.startsWith('SELECT * FROM adjustment_notes'))return [[{id:'8',invoice_id:'1',status:'ISSUED',version:2,payload:correction,note_no:'CN/2026-27/001'}],[]];
+ if(sql.includes('FROM adjustment_note_lines')||sql.includes('FROM invoice_irn'))return [[],[]];
+ return [{affectedRows:1},[]];
+});});
+describe('Settlement transaction orchestration (mock SQL)',()=>{
+ it('locks parent before checking balance and records only once for replay',async()=>{expect((await recordPayment('1',receipt,actor)).settlement.balance).toBe('50.00');expect(String(m.execute.mock.calls[0][0])).toContain('FOR UPDATE');await recordPayment('1',receipt,actor);expect(m.execute.mock.calls.filter(([sql])=>String(sql).startsWith('INSERT INTO invoice_payments'))).toHaveLength(1);});
+ it('rejects changed idempotent request',async()=>{saved=[row];await expect(recordPayment('1',{...receipt,receivedAmount:'51'},actor)).rejects.toMatchObject({statusCode:409});});
+ it('blocks pending IRN before posting',async()=>{pending=true;await expect(recordPayment('1',receipt,actor)).rejects.toMatchObject({statusCode:409});});
+ it('blocks receipt on unreleased invoice',async()=>{status='DRAFT';await expect(recordPayment('1',receipt,actor)).rejects.toMatchObject({statusCode:409});});
+ it('reverses rather than deletes',async()=>{saved=[row];expect((await reversePayment('1','7',{reversalDate:today,reason:'TEST reversal'},actor)).settlement.balance).toBe('100.00');expect(m.execute.mock.calls.some(([sql])=>String(sql).startsWith('DELETE'))).toBe(false);});
+ it('rejects cumulative credit over original source',async()=>{credits=[{invoice_line_id:'4',taxable_amount:'50',cgst_amount:'0',sgst_utgst_amount:'0',igst_amount:'0',quantity:null}];await expect(previewNote('1',correction)).rejects.toMatchObject({statusCode:409});});
+ it('rejects credit beyond settled balance',async()=>{saved=[row];await expect(previewNote('1',correction)).rejects.toMatchObject({statusCode:409});});
+ it('issues no new number on replay',async()=>{expect((await issueNote('1','8','"1"',actor)).noteNo).toBe('CN/2026-27/001');expect(m.execute.mock.calls.some(([sql])=>String(sql).includes('document_sequences'))).toBe(false);});
+});

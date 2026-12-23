@@ -9,6 +9,7 @@ import {draftSchema,listSchema,cancelSchema,irnSchema,emailInvoiceSchema} from '
 import * as repo from './invoices.repository.js';
 import {duplicateSchema} from '../billing-plans/billing-plans.schemas.js';
 import {deliverInvoice,emailHistory,reconcileEmail} from './invoice.email.js';
+import settlementsRouter from '../settlements/settlements.routes.js';
 const router=Router(),csrf=csrfProtection();
 function parse<T>(schema:z.ZodType<T>,input:unknown):T{
  const r=schema.safeParse(input);if(!r.success)throw new AppError(422,'VALIDATION_ERROR','Validation failed.',r.error.issues.map(i=>({field:i.path.join('.'),message:i.message})));return r.data;
@@ -22,6 +23,7 @@ router.use(async(req,res,next)=>{
  if(!req.session.userId||!(await findAuthUserById(req.session.userId))?.isActive)throw new AppError(401,'UNAUTHENTICATED','Authentication required.');
  next();
 });
+router.use(settlementsRouter);
 router.get('/',async(req,res)=>res.json({success:true,message:'Invoices retrieved.',...await repo.listInvoices(parse(listSchema,req.query)),requestId:res.locals.requestId}));
 router.post('/preview',csrf,async(req,res)=>ok(res,await repo.preview(parse(draftSchema,req.body))));
 router.post('/',csrf,async(req,res)=>versioned(res,await repo.saveDraft(parse(draftSchema,req.body),null,undefined,actor(req,res)),201));

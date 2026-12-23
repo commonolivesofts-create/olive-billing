@@ -1,0 +1,22 @@
+import express from 'express';
+import request from 'supertest';
+import {describe,it,expect,vi,beforeEach} from 'vitest';
+import {requestIdMiddleware} from '../src/middleware/request-id.js';
+import {errorHandler} from '../src/middleware/error-handler.js';
+const m=vi.hoisted(()=>({findAuthUserById:vi.fn(),recordPayment:vi.fn(),payments:vi.fn(),reversePayment:vi.fn(),previewNote:vi.fn(),saveNote:vi.fn(),getNote:vi.fn(),listNotes:vi.fn(),issueNote:vi.fn(),attachNoteIrn:vi.fn(),noteDocument:vi.fn()}));
+vi.mock('../src/modules/auth/user.repository.js',()=>m);
+vi.mock('../src/modules/settlements/settlements.repository.js',()=>m);
+import router from '../src/modules/invoices/invoices.routes.js';
+const app=express();app.use(requestIdMiddleware,express.json(),(req,_res,next)=>{req.session={userId:req.get('X-Test-User'),csrfToken:'test-csrf'} as typeof req.session;next();});app.use('/invoices',router);app.use(errorHandler);
+const auth={'X-Test-User':'1','X-CSRF-Token':'test-csrf'},path='/invoices/1';
+const payment={requestKey:crypto.randomUUID(),receiptDate:'2026-12-23',receivedAmount:'100',tdsAmount:'0',receivedInr:null,paymentMode:'UPI',reference:null,notes:null};
+const note={type:'CREDIT',noteDate:'2026-12-23',reason:'Synthetic correction',lines:[{invoiceLineId:'1',quantity:null,taxableAmount:'10',adjustTax:true}]};
+beforeEach(()=>{m.findAuthUserById.mockResolvedValue({isActive:true});m.recordPayment.mockResolvedValue({payment:{id:'1'}});m.saveNote.mockResolvedValue({id:'2',version:1});m.issueNote.mockResolvedValue({id:'2',version:2});m.noteDocument.mockResolvedValue({bytes:Buffer.from('%PDF-1.4')});});
+describe('Settlement HTTP contract',()=>{
+ it.each(['/payments','/notes','/notes/2','/notes/2/pdf','/notes/2/emails'])('rejects anonymous %s',async p=>expect((await request(app).get(path+p)).status).toBe(401));
+ it.each(['/payments','/payments/1/reverse','/notes','/notes/preview','/notes/2/issue','/notes/2/irn','/notes/2/emails'])('requires CSRF %s',async p=>expect((await request(app).post(path+p).set('X-Test-User','1').send({})).status).toBe(403));
+ it('rejects extraneous receipt fields',async()=>expect((await request(app).post(path+'/payments').set(auth).send({...payment,balance:'0'})).status).toBe(422));
+ it('posts validated payment privately',async()=>{const r=await request(app).post(path+'/payments').set(auth).send(payment);expect(r.status).toBe(201);expect(r.headers['cache-control']).toContain('no-store');expect(m.recordPayment).toHaveBeenCalledWith('1',payment,expect.anything());});
+ it('creates note with ETag and issues via version',async()=>{expect((await request(app).post(path+'/notes').set(auth).send(note)).headers.etag).toBe('"1"');expect((await request(app).post(path+'/notes/2/issue').set(auth).set('If-Match','"1"').send({})).headers.etag).toBe('"2"');expect(m.issueNote).toHaveBeenCalledWith('1','2','"1"',expect.anything());});
+ it('serves private PDF',async()=>{const r=await request(app).get(path+'/notes/2/pdf?download=1').set(auth);expect(r.status).toBe(200);expect(r.headers['content-type']).toContain('application/pdf');expect(r.headers['content-disposition']).toContain('attachment');});
+});

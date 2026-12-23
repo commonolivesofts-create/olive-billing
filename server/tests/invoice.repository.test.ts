@@ -17,6 +17,7 @@ beforeEach(()=>{
  mock.execute.mockImplementation(async(sql:string,args:unknown[]=[])=>{
   if(sql.startsWith('SELECT * FROM invoices'))return [[current],[]];
   if(sql.startsWith('SELECT * FROM invoice_lines'))return [lines,[]];
+  if(sql.includes('FROM invoice_payments')||sql.includes('FROM adjustment_notes'))return [[],[]];
   if(sql.includes('FROM invoice_irn'))return [[],[]];
   if(sql.includes('FROM invoice_documents'))return [[],[]];
   if(sql.includes('LAST_INSERT_ID'))return [[{id:'1'}],[]];

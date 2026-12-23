@@ -20,3 +20,6 @@ describe('IRP and PDF',()=>{
   expect(doc.subarray(0,5).toString()).toBe('%PDF-');expect(doc.toString('latin1')).toContain('%%EOF');expect((doc.toString('latin1').match(/\/Type \/Page\b/g)||[]).length).toBeGreaterThan(1);
  });
 });
+
+it('binds credit/debit signed QR to the correct document type',()=>{expect(()=>verifySignedQr(token({...claims,DocTyp:'CRN'}),key,{...expected,documentType:'CRN'})).not.toThrow();expect(()=>verifySignedQr(token(claims),key,{...expected,documentType:'DBN'})).toThrow();});
+it('generates a correction PDF with the original invoice reference',async()=>{const doc=await makeInvoicePdf({documentLabel:'Credit note',originalInvoiceNo:expected.invoiceNo,originalInvoiceDate:expected.date,invoiceNo:'CN/2026-27/001',invoiceDate:expected.date,dueDate:null,financialYear:'2026-27',documentType:'CREDIT',currency:'INR',fxRate:null,fxRateDate:null,placeOfSupply:'Maharashtra',taxTreatment:'NON_GST',poReference:null,periodStart:null,periodEnd:null,notes:'Test correction',terms:null,snapshot:{company:{legalName:'TEST',billingAddress:'Pune'},customer:{name:'TEST customer'},bank:{},billing:{}},lines:[{lineNo:1,description:'Test',quantity:'Value adjustment',taxableAmount:'10.00',lineTotal:'10.00'}],totals:{grandTotal:'10.00'},irn:null});expect(doc.subarray(0,5).toString()).toBe('%PDF-');expect(doc.toString('latin1')).toContain('%%EOF');});

@@ -1,0 +1,10 @@
+import {z} from 'zod';
+import {masterId} from '../masters/masters.schemas.js';
+const amount=z.string().regex(/^\d{1,14}(?:\.\d{1,2})?$/);
+const qty=z.string().regex(/^\d{1,12}(?:\.\d{1,6})?$/).refine(v=>Number(v)>0);
+const text=(n:number)=>z.string().trim().min(1).max(n);
+const date=z.iso.date();
+export const receiptSchema=z.strictObject({requestKey:z.uuid(),receiptDate:date,receivedAmount:amount,tdsAmount:amount,receivedInr:amount.nullable(),paymentMode:z.enum(['BANK_TRANSFER','CASH','CHEQUE','UPI','CARD','OTHER']),reference:text(200).nullable(),notes:text(2000).nullable()});
+export const reversalSchema=z.strictObject({reversalDate:date,reason:text(500)});
+const line=z.strictObject({invoiceLineId:masterId,quantity:qty.nullable(),taxableAmount:amount.nullable(),adjustTax:z.boolean()}).refine(v=>(v.quantity===null)!==(v.taxableAmount===null),'Provide quantity or taxable amount, not both');
+export const noteSchema=z.strictObject({type:z.enum(['CREDIT','DEBIT']),noteDate:date,reason:text(500),lines:z.array(line).min(1).max(100)}).refine(v=>new Set(v.lines.map(l=>l.invoiceLineId)).size===v.lines.length,'Duplicate invoice line');

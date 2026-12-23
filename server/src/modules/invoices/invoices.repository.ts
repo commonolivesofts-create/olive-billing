@@ -10,7 +10,7 @@ import {verifyConfiguredQr} from './invoice.irn.js';
 import {createHash} from 'node:crypto';
 import {makeInvoicePdf,decodeImage} from './invoice.pdf.js';
 
-type Actor={userId:string;requestId:string};
+export type Actor={userId:string|null;requestId:string};
 type Row=RowDataPacket;
 export const conflict=(message:string):never=>{throw new AppError(409,'INVALID_STATUS',message);};
 const configError=(message:string):never=>{throw new AppError(409,'TAX_CONFIGURATION_REQUIRED',message);};
@@ -36,7 +36,7 @@ async function detail(c:PoolConnection,r:Row){
  const snapshot=r.issued_snapshot?json<Record<string,unknown>>(r.issued_snapshot):null;
  const customer=snapshot?.customer as Record<string,unknown>|undefined ?? (await rows(c,'SELECT name FROM customers WHERE id=?',[str(r.customer_id)]))[0];
  const irn=(await rows(c,'SELECT irn,ack_no,ack_at,verified_at,cancellation_reference FROM invoice_irn WHERE invoice_id=?',[str(r.id)]))[0]??null;
- return {id:str(r.id),version:Number(r.version),status:str(r.status),invoiceNo:r.invoice_no,financialYear:r.financial_year,customerId:str(r.customer_id),customerName:customer?.name,documentType:r.document_type,invoiceDate:date(r.invoice_date),dueDate:date(r.due_date),poReference:r.po_reference,periodStart:r.period_start?date(r.period_start):null,periodEnd:r.period_end?date(r.period_end):null,currency:r.currency,fxRate:r.fx_rate,fxRateDate:r.fx_rate_date?date(r.fx_rate_date):null,placeOfSupply:r.place_of_supply,taxTreatment:r.tax_treatment,bankAccountId:nullableId(r.bank_account_id),notes:r.notes,terms:r.terms,lines:lines.map(l=>({id:str(l.id),lineNo:l.line_no,serviceId:nullableId(l.service_id),taxRateId:nullableId(l.tax_rate_id),description:l.description,sacCode:l.sac_code,unit:l.unit,quantity:l.quantity,unitRate:l.unit_rate,...json<Record<string,unknown>>(l.amounts),discountAmount:l.discount_amount})),totals:json<Record<string,unknown>>(r.totals),snapshot,irn,issuedAt:timestamp(r.issued_at),cancelledAt:timestamp(r.cancelled_at),cancellationReason:r.cancellation_reason,cancellationReference:r.cancellation_reference,paymentStatus:r.status==='ISSUED'?'UNPAID':'NOT_APPLICABLE',createdAt:timestamp(r.created_at),updatedAt:timestamp(r.updated_at)};
+ return {id:str(r.id),billingPlanId:nullableId(r.billing_plan_id),sourceInvoiceId:nullableId(r.source_invoice_id),version:Number(r.version),status:str(r.status),invoiceNo:r.invoice_no,financialYear:r.financial_year,customerId:str(r.customer_id),customerName:customer?.name,documentType:r.document_type,invoiceDate:date(r.invoice_date),dueDate:date(r.due_date),poReference:r.po_reference,periodStart:r.period_start?date(r.period_start):null,periodEnd:r.period_end?date(r.period_end):null,currency:r.currency,fxRate:r.fx_rate,fxRateDate:r.fx_rate_date?date(r.fx_rate_date):null,placeOfSupply:r.place_of_supply,taxTreatment:r.tax_treatment,bankAccountId:nullableId(r.bank_account_id),notes:r.notes,terms:r.terms,lines:lines.map(l=>({id:str(l.id),lineNo:l.line_no,serviceId:nullableId(l.service_id),taxRateId:nullableId(l.tax_rate_id),description:l.description,sacCode:l.sac_code,unit:l.unit,quantity:l.quantity,unitRate:l.unit_rate,...json<Record<string,unknown>>(l.amounts),discountAmount:l.discount_amount})),totals:json<Record<string,unknown>>(r.totals),snapshot,irn,issuedAt:timestamp(r.issued_at),cancelledAt:timestamp(r.cancelled_at),cancellationReason:r.cancellation_reason,cancellationReference:r.cancellation_reference,paymentStatus:r.status==='ISSUED'?'UNPAID':'NOT_APPLICABLE',createdAt:timestamp(r.created_at),updatedAt:timestamp(r.updated_at)};
 }
 async function draftFrom(c:PoolConnection,r:Row):Promise<Draft>{
  const d=await detail(c,r);
@@ -113,16 +113,35 @@ async function saveLines(c:PoolConnection,id:string,p:Prepared){
 }
 export const preview=(d:Draft)=>withTransaction(async c=>{const p=await prepare(c,d);return {lines:p.lines.map(l=>({...l,...l.amounts,discountAmount:l.discountAmount})),totals:p.totals,financialYear:financialYear(d.invoiceDate)};});
 export const getInvoice=(id:string)=>withTransaction(async c=>detail(c,await header(c,id)));
-export const saveDraft=(d:Draft,id:string|null,etag:string|undefined,actor:Actor)=>withTransaction(async c=>{
- if(id){const old=await header(c,id,true);if(old.status!=='DRAFT')conflict('Only drafts may be edited.');assertVersion(old,etag);}
+/** Reuse the existing invoice preparation in the caller-owned transaction. */
+export async function saveDraftInTransaction(c:PoolConnection,d:Draft,id:string|null,etag:string|undefined,actor:Actor,link?:{billingPlanId:string|null;sourceInvoiceId:string|null}){
+ if(id){
+  const old=await header(c,id,true);
+  if(old.status!=='DRAFT')conflict('Only drafts may be edited.');
+  assertVersion(old,etag);
+  if(old.billing_plan_id!=null&&(d.customerId!==str(old.customer_id)||d.documentType!==old.document_type||d.currency!==old.currency||d.periodStart!==date(old.period_start)||d.periodEnd!==date(old.period_end)))conflict('Recurring draft customer, currency and billing period are locked.');
+ }
  const p=await prepare(c,d);
  const values=[d.customerId,d.bankAccountId,d.documentType,financialYear(d.invoiceDate),d.invoiceDate,d.dueDate,d.poReference,d.periodStart,d.periodEnd,d.currency,d.fxRate,d.fxRateDate,d.placeOfSupply,d.taxTreatment,d.notes,d.terms,JSON.stringify(p.totals),...totalValues(p)];
  const keys='customer_id,bank_account_id,document_type,financial_year,invoice_date,due_date,po_reference,period_start,period_end,currency,fx_rate,fx_rate_date,place_of_supply,tax_treatment,notes,terms,totals,'+totalColumns;
  const creating=!id;
  if(id)await c.execute('UPDATE invoices SET '+keys.split(',').map(k=>k+'=?').join(',')+',version=version+1 WHERE id=?',[...values,id]);
- else{await c.execute(`INSERT INTO invoices(${keys}) VALUES(${values.map(()=>'?').join(',')})`,values);id=await newId(c);}
+ else{
+  if(link)await c.execute(`INSERT INTO invoices(${keys},billing_plan_id,source_invoice_id) VALUES(${values.map(()=>'?').join(',')},?,?)`,[...values,link.billingPlanId,link.sourceInvoiceId]);
+  else await c.execute(`INSERT INTO invoices(${keys}) VALUES(${values.map(()=>'?').join(',')})`,values);
+  id=await newId(c);
+ }
  await saveLines(c,id,p);await audit(c,actor,creating?'INVOICE_DRAFT_CREATE':'INVOICE_DRAFT_UPDATE',id);
  return detail(c,await header(c,id));
+}
+export const saveDraft=(d:Draft,id:string|null,etag:string|undefined,actor:Actor)=>withTransaction(c=>saveDraftInTransaction(c,d,id,etag,actor));
+
+export const duplicateInvoice=(id:string,input:{invoiceDate:string;dueDate:string;fxRate:string|null;fxRateDate:string|null},actor:Actor)=>withTransaction(async c=>{
+ const original=await header(c,id,true);
+ if(original.document_type!=='ONE_TIME'||original.billing_plan_id!=null)conflict('Only one-time invoices may be duplicated.');
+ const candidate=draftSchema.safeParse({...await draftFrom(c,original),...input,periodStart:null,periodEnd:null});
+ if(!candidate.success)invalid('New invoice dates or exchange rate are invalid.');
+ return saveDraftInTransaction(c,candidate.data!,null,undefined,actor,{billingPlanId:null,sourceInvoiceId:id});
 });
 export const listInvoices=(q:z.infer<typeof listSchema>)=>withTransaction(async c=>{
  const where=['1=1'],args:(string|number)[]=[];
@@ -132,9 +151,9 @@ export const listInvoices=(q:z.infer<typeof listSchema>)=>withTransaction(async 
  if(q.dateFrom&&q.dateTo&&q.dateFrom>q.dateTo)invalid('Invalid date range.');
  const from=' FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE '+where.join(' AND ');
  const n=Number((await rows(c,'SELECT COUNT(*) AS n'+from,args))[0].n);
- const found=await rows(c,"SELECT i.id,i.version,i.invoice_no,i.invoice_date,i.due_date,i.financial_year,i.status,i.currency,i.customer_id,i.totals,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(i.issued_snapshot,'$.customer.name')),c.name) AS customer_name"+from+' ORDER BY i.invoice_date DESC,i.id DESC LIMIT ? OFFSET ?',[...args,q.limit,(q.page-1)*q.limit]);
+ const found=await rows(c,"SELECT i.id,i.billing_plan_id,i.source_invoice_id,i.version,i.invoice_no,i.invoice_date,i.due_date,i.financial_year,i.status,i.currency,i.customer_id,i.totals,COALESCE(JSON_UNQUOTE(JSON_EXTRACT(i.issued_snapshot,'$.customer.name')),c.name) AS customer_name"+from+' ORDER BY i.invoice_date DESC,i.id DESC LIMIT ? OFFSET ?',[...args,q.limit,(q.page-1)*q.limit]);
  const totalPages=Math.ceil(n/q.limit);
- return {data:found.map(r=>({id:str(r.id),version:r.version,invoiceNo:r.invoice_no,invoiceDate:date(r.invoice_date),dueDate:date(r.due_date),financialYear:r.financial_year,status:r.status,currency:r.currency,customerId:str(r.customer_id),customerName:r.customer_name,totals:json(r.totals),paymentStatus:r.status==='ISSUED'?'UNPAID':'NOT_APPLICABLE'})),meta:{pagination:{page:q.page,limit:q.limit,totalRecords:n,totalPages,hasNextPage:q.page<totalPages,hasPreviousPage:q.page>1}}};
+ return {data:found.map(r=>({id:str(r.id),billingPlanId:nullableId(r.billing_plan_id),sourceInvoiceId:nullableId(r.source_invoice_id),version:r.version,invoiceNo:r.invoice_no,invoiceDate:date(r.invoice_date),dueDate:date(r.due_date),financialYear:r.financial_year,status:r.status,currency:r.currency,customerId:str(r.customer_id),customerName:r.customer_name,totals:json(r.totals),paymentStatus:r.status==='ISSUED'?'UNPAID':'NOT_APPLICABLE'})),meta:{pagination:{page:q.page,limit:q.limit,totalRecords:n,totalPages,hasNextPage:q.page<totalPages,hasPreviousPage:q.page>1}}};
 });
 export function formatInvoiceNumber(prefix:string,fy:string,n:bigint,padding:number){
  const number=prefix+'/'+fy+'/'+n.toString().padStart(padding,'0');

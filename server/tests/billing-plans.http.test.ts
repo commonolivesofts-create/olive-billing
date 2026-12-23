@@ -1,0 +1,40 @@
+import express from 'express';
+import request from 'supertest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestIdMiddleware } from '../src/middleware/request-id.js';
+import { errorHandler } from '../src/middleware/error-handler.js';
+import { AppError } from '../src/utils/app-error.js';
+const m=vi.hoisted(()=>({findAuthUserById:vi.fn(),listPlans:vi.fn(),getPlan:vi.fn(),createPlan:vi.fn(),updatePlan:vi.fn(),changeStatus:vi.fn(),renewPlan:vi.fn(),listCycles:vi.fn(),projectSchedule:vi.fn(),listEvents:vi.fn(),generateCycle:vi.fn()}));
+vi.mock('../src/modules/auth/user.repository.js',()=>({findAuthUserById:m.findAuthUserById}));
+vi.mock('../src/modules/billing-plans/billing-plans.repository.js',()=>m);
+import router from '../src/modules/billing-plans/billing-plans.routes.js';
+const app=express();
+app.use(requestIdMiddleware,express.json(),(req,_res,next)=>{req.session={userId:req.get('X-Test-User'),csrfToken:'test-csrf'} as typeof req.session;next();});
+app.use('/billing-plans',router);app.use(errorHandler);
+const base='/billing-plans',auth={'X-Test-User':'1','X-CSRF-Token':'test-csrf'},payload={active:true,customerId:'1',name:'TEST plan',contractRef:null,startDate:'2026-01-01',endDate:null,frequency:'MONTHLY',billingTiming:'ADVANCE',currency:'INR',dueDays:30,taxTreatment:'NON_GST',placeOfSupply:null,bankAccountId:null,previousInvoiceReference:null,lines:[{serviceId:null,description:'Support',sacCode:null,unit:'Month',quantity:'1',unitRate:'100',discountAmount:'10',taxRateId:null}]};
+beforeEach(()=>{
+  m.findAuthUserById.mockResolvedValue({isActive:true});
+  for(const f of [m.getPlan,m.createPlan,m.updatePlan,m.changeStatus,m.renewPlan])f.mockResolvedValue({id:'1',version:2});
+  for(const f of [m.listPlans,m.listCycles,m.listEvents])f.mockResolvedValue({data:[],meta:{pagination:{totalRecords:0}}});
+  m.generateCycle.mockResolvedValue({kind:'success',created:true,data:{invoiceId:'7',status:'GENERATED'}});
+});
+describe('Recurring plan protected HTTP contract',()=>{
+  it.each(['','/upcoming','/1','/1/cycles','/1/schedule','/1/events'])('rejects anonymous GET %s',async path=>expect((await request(app).get(base+path)).status).toBe(401));
+  it.each(['','/1/pause','/1/resume','/1/renew','/1/generate'])('rejects no CSRF POST %s',async path=>expect((await request(app).post(base+path).set('X-Test-User','1').send({})).status).toBe(403));
+  it('rejects no CSRF PUT',async()=>expect((await request(app).put(base+'/1').set('X-Test-User','1').send(payload)).status).toBe(403));
+  it('rejects cross-site origin',async()=>expect((await request(app).post(base).set(auth).set('Origin','https://untrusted.invalid').send(payload)).status).toBe(403));
+  it('rejects non JSON',async()=>expect((await request(app).post(base).set(auth).type('text').send('data')).status).toBe(415));
+  it('rejects inactive session user',async()=>{m.findAuthUserById.mockResolvedValueOnce({isActive:false});expect((await request(app).get(base).set(auth)).status).toBe(401);});
+  it('creates versioned private plan',async()=>{const r=await request(app).post(base).set(auth).send(payload);expect(r.status).toBe(201);expect(r.headers.etag).toBe('"2"');expect(r.headers['cache-control']).toContain('no-store');});
+  it('rejects unknown fields',async()=>expect((await request(app).post(base).set(auth).send({...payload,nextPeriodStart:'2026-01-01'})).status).toBe(422));
+  it('rejects invalid ID',async()=>expect((await request(app).get(base+'/0').set(auth)).status).toBe(422));
+  it('passes optimistic concurrency token',async()=>{m.updatePlan.mockRejectedValueOnce(new AppError(412,'VERSION_CONFLICT','Refresh'));const r=await request(app).put(base+'/1').set(auth).set('If-Match','"1"').send(payload);expect(r.status).toBe(412);expect(m.updatePlan).toHaveBeenCalledWith('1',payload,'"1"',expect.anything());});
+  it('returns due list envelope and forces active plans',async()=>{const r=await request(app).get(base+'/upcoming?status=PAUSED').set(auth);expect(r.body.meta.pagination.totalRecords).toBe(0);expect(m.listPlans).toHaveBeenCalledWith(expect.objectContaining({status:'ACTIVE'}));});
+  it('generates draft cycle',async()=>{const r=await request(app).post(base+'/1/generate').set(auth).set('If-Match','"2"').send({periodStart:'2026-01-01'});expect(r.status).toBe(201);expect(r.body.data.invoiceId).toBe('7');});
+  it('reports replay 200 without new creation',async()=>{m.generateCycle.mockResolvedValueOnce({kind:'success',created:false,data:{invoiceId:'7'}});expect((await request(app).post(base+'/1/generate').set(auth).send({periodStart:'2026-01-01'})).status).toBe(200);});
+  it('does not accept issue option',async()=>expect((await request(app).post(base+'/1/generate').set(auth).send({periodStart:'2026-01-01',issue:true})).status).toBe(422));
+  it('renews as new plan',async()=>expect((await request(app).post(base+'/1/renew').set(auth).send({effectiveDate:payload.startDate,reason:'New rates',plan:payload})).status).toBe(201));
+  it('returns standard failure and request ID',async()=>{m.getPlan.mockRejectedValueOnce(new AppError(404,'NOT_FOUND','Billing plan not found.'));const r=await request(app).get(base+'/1').set(auth);expect(r.body.error.code).toBe('NOT_FOUND');expect(r.body.requestId).toBe(r.headers['x-request-id']);});
+});
+
+it("returns projected schedule without writing",async()=>{m.projectSchedule.mockResolvedValue({periods:[],nextCursor:null});const r=await request(app).get(base+"/1/schedule?through=2027-01-01").set(auth);expect(r.status).toBe(200);expect(r.body.data.nextCursor).toBeNull();});

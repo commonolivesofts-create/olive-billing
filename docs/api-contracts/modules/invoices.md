@@ -11,6 +11,7 @@ Base `/api/v1/invoices`. Active session on every request; CSRF token and trusted
 | POST | / | draft object | detail, 201 |
 | GET | /:id | — | detail |
 | PUT | /:id | entire draft object | detail |
+| POST | /:id/duplicate | {invoiceDate,dueDate,fxRate,fxRateDate} (Package 02) | new one-time draft, 201 + ETag |
 | POST | /:id/issue | {} | detail, repeat returns existing issuance without new number |
 | POST | /:id/irn | IRP import object | detail |
 | POST | /:id/cancel | {reason,cancellationReference:null or string} | detail |
@@ -60,3 +61,6 @@ Max 5 CC; subject <=200 no CR/LF, body <=5000. Uses saved P03 SMTP host/account 
 
 ## Acceptance gates
 Automated TypeScript, build and regression evidence recorded in validation note. Live MariaDB migration, runtime grants, actual SMTP send, official IRP fixture/key, PDF visual review and Rizwan browser integration remain environment-dependent gates. This is backend source handoff, not production approval.
+
+## Package 02 compatibility extension
+The invoice detail and list include nullable billingPlanId and sourceInvoiceId. Recurring draft customer, currency, document type and service period are immutable via PUT; recurring drafts are generated through billing plans and cannot use /duplicate. One-time duplication creates a newly validated draft without copying invoice number or issued artifacts. See [Recurring Billing](billing-plans.md) for full contract. Existing Package 01 issuance/PDF/email behavior is unchanged.

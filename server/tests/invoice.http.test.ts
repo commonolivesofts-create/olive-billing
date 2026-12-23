@@ -4,7 +4,7 @@ import {beforeEach,describe,it,expect,vi} from 'vitest';
 import {requestIdMiddleware} from '../src/middleware/request-id.js';
 import {errorHandler} from '../src/middleware/error-handler.js';
 import {AppError} from '../src/utils/app-error.js';
-const mocks=vi.hoisted(()=>({findAuthUserById:vi.fn(),listInvoices:vi.fn(),getInvoice:vi.fn(),preview:vi.fn(),saveDraft:vi.fn(),issueInvoice:vi.fn(),attachIrn:vi.fn(),cancelInvoice:vi.fn(),generateDocument:vi.fn(),getDocument:vi.fn(),deliverInvoice:vi.fn(),emailHistory:vi.fn(),reconcileEmail:vi.fn()}));
+const mocks=vi.hoisted(()=>({findAuthUserById:vi.fn(),listInvoices:vi.fn(),getInvoice:vi.fn(),preview:vi.fn(),duplicateInvoice:vi.fn(),saveDraft:vi.fn(),issueInvoice:vi.fn(),attachIrn:vi.fn(),cancelInvoice:vi.fn(),generateDocument:vi.fn(),getDocument:vi.fn(),deliverInvoice:vi.fn(),emailHistory:vi.fn(),reconcileEmail:vi.fn()}));
 vi.mock('../src/modules/auth/user.repository.js',()=>({findAuthUserById:mocks.findAuthUserById}));
 vi.mock('../src/modules/invoices/invoices.repository.js',()=>mocks);
 vi.mock('../src/modules/invoices/invoice.email.js',()=>mocks);
@@ -24,3 +24,5 @@ describe('Package01 protected HTTP surface',()=>{
  it('streams protected PDF attachment',async()=>{const r=await request(app).get('/invoices/1/pdf?download=1').set(auth);expect(r.status).toBe(200);expect(r.headers['content-type']).toContain('application/pdf');expect(r.headers['content-disposition']).toContain('attachment');});
  it('returns standard list envelope',async()=>expect((await request(app).get('/invoices').set(auth)).body.meta.pagination.totalRecords).toBe(0));
 });
+
+it("duplicates one-time invoice with CSRF and returns ETag",async()=>{mocks.duplicateInvoice.mockResolvedValue({id:"2",version:1});const r=await request(app).post("/invoices/1/duplicate").set(auth).send({invoiceDate:"2026-12-24",dueDate:"2026-12-24",fxRate:null,fxRateDate:null});expect(r.status).toBe(201);expect(r.headers.etag).toBe('"1"');});

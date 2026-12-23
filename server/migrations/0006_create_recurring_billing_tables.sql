@@ -1,0 +1,90 @@
+-- Package 02: recurring plans, immutable cycle links and lifecycle events.
+CREATE TABLE billing_plans (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ customer_id BIGINT UNSIGNED NOT NULL,
+ name VARCHAR(200) NOT NULL,
+ contract_ref VARCHAR(200) NULL,
+ start_date DATE NOT NULL,
+ end_date DATE NULL,
+ frequency ENUM('MONTHLY','QUARTERLY','YEARLY') NOT NULL,
+ billing_timing ENUM('ADVANCE','ARREARS') NOT NULL,
+ anchor_date DATE NOT NULL,
+ next_period_start DATE NULL,
+ next_bill_date DATE NULL,
+ next_period_partial TINYINT(1) NOT NULL DEFAULT 0,
+ currency CHAR(3) NOT NULL,
+ due_days SMALLINT UNSIGNED NOT NULL,
+ tax_treatment VARCHAR(30) NOT NULL,
+ place_of_supply VARCHAR(100) NULL,
+ bank_account_id BIGINT UNSIGNED NULL,
+ status ENUM('ACTIVE','PAUSED','COMPLETED','RENEWED') NOT NULL,
+ predecessor_plan_id BIGINT UNSIGNED NULL UNIQUE,
+ previous_invoice_reference VARCHAR(200) NULL,
+ version INT UNSIGNED NOT NULL DEFAULT 1,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ KEY idx_plan_due (status,next_bill_date,id),
+ KEY idx_plan_customer (customer_id,id),
+ CONSTRAINT fk_plan_customer FOREIGN KEY(customer_id) REFERENCES customers(id),
+ CONSTRAINT fk_plan_bank FOREIGN KEY(bank_account_id) REFERENCES bank_accounts(id),
+ CONSTRAINT fk_plan_predecessor FOREIGN KEY(predecessor_plan_id) REFERENCES billing_plans(id),
+ CONSTRAINT ck_plan_dates CHECK(end_date IS NULL OR end_date>=start_date),
+ CONSTRAINT ck_plan_due_days CHECK(due_days<=365),
+ CONSTRAINT ck_plan_cursor CHECK((next_period_start IS NULL)=(next_bill_date IS NULL) AND next_period_partial IN (0,1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE billing_plan_lines (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ billing_plan_id BIGINT UNSIGNED NOT NULL,
+ line_no SMALLINT UNSIGNED NOT NULL,
+ service_id BIGINT UNSIGNED NULL,
+ description VARCHAR(2000) NOT NULL,
+ sac_code VARCHAR(6) NULL,
+ unit VARCHAR(50) NOT NULL,
+ quantity DECIMAL(18,6) NOT NULL,
+ unit_rate DECIMAL(20,6) NOT NULL,
+ discount_amount DECIMAL(20,6) NOT NULL,
+ tax_rate_id BIGINT UNSIGNED NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ UNIQUE KEY uq_plan_line (billing_plan_id,line_no),
+ CONSTRAINT fk_plan_line_plan FOREIGN KEY(billing_plan_id) REFERENCES billing_plans(id),
+ CONSTRAINT fk_plan_line_service FOREIGN KEY(service_id) REFERENCES services(id),
+ CONSTRAINT fk_plan_line_tax FOREIGN KEY(tax_rate_id) REFERENCES tax_rates(id),
+ CONSTRAINT ck_plan_line_quantity CHECK(quantity>0 AND unit_rate>=0 AND discount_amount>=0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE billing_cycles (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ billing_plan_id BIGINT UNSIGNED NOT NULL,
+ period_start DATE NOT NULL,
+ period_end DATE NOT NULL,
+ scheduled_date DATE NOT NULL,
+ invoice_id BIGINT UNSIGNED NULL UNIQUE,
+ status ENUM('FAILED','GENERATED') NOT NULL,
+ generated_at DATETIME(3) NULL,
+ last_error VARCHAR(250) NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+ UNIQUE KEY uq_plan_period (billing_plan_id,period_start),
+ CONSTRAINT fk_cycle_plan FOREIGN KEY(billing_plan_id) REFERENCES billing_plans(id),
+ CONSTRAINT fk_cycle_invoice FOREIGN KEY(invoice_id) REFERENCES invoices(id),
+ CONSTRAINT ck_cycle_period CHECK(period_end>=period_start),
+ CONSTRAINT ck_cycle_invoice CHECK((status='GENERATED' AND invoice_id IS NOT NULL AND generated_at IS NOT NULL AND last_error IS NULL) OR (status='FAILED' AND invoice_id IS NULL AND generated_at IS NULL AND last_error IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE billing_plan_events (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ billing_plan_id BIGINT UNSIGNED NOT NULL,
+ action ENUM('CREATE','UPDATE','PAUSE','RESUME','RENEW','COMPLETE') NOT NULL,
+ effective_date DATE NOT NULL,
+ reason VARCHAR(500) NOT NULL,
+ actor_user_id BIGINT UNSIGNED NULL,
+ related_plan_id BIGINT UNSIGNED NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ CONSTRAINT fk_event_plan FOREIGN KEY(billing_plan_id) REFERENCES billing_plans(id),
+ CONSTRAINT fk_event_actor FOREIGN KEY(actor_user_id) REFERENCES users(id),
+ CONSTRAINT fk_event_related FOREIGN KEY(related_plan_id) REFERENCES billing_plans(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE invoices ADD CONSTRAINT fk_invoice_plan FOREIGN KEY(billing_plan_id) REFERENCES billing_plans(id),
+ ADD UNIQUE KEY uq_invoice_plan_period (billing_plan_id,period_start);

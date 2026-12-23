@@ -7,6 +7,7 @@ import {findAuthUserById} from '../auth/user.repository.js';
 import {masterId} from '../masters/masters.schemas.js';
 import {draftSchema,listSchema,cancelSchema,irnSchema,emailInvoiceSchema} from './invoice.schemas.js';
 import * as repo from './invoices.repository.js';
+import {duplicateSchema} from '../billing-plans/billing-plans.schemas.js';
 import {deliverInvoice,emailHistory,reconcileEmail} from './invoice.email.js';
 const router=Router(),csrf=csrfProtection();
 function parse<T>(schema:z.ZodType<T>,input:unknown):T{
@@ -26,6 +27,7 @@ router.post('/preview',csrf,async(req,res)=>ok(res,await repo.preview(parse(draf
 router.post('/',csrf,async(req,res)=>versioned(res,await repo.saveDraft(parse(draftSchema,req.body),null,undefined,actor(req,res)),201));
 router.get('/:id',async(req,res)=>versioned(res,await repo.getInvoice(id(req))));
 router.put('/:id',csrf,async(req,res)=>versioned(res,await repo.saveDraft(parse(draftSchema,req.body),id(req),req.get('If-Match'),actor(req,res))));
+router.post('/:id/duplicate',csrf,async(req,res)=>versioned(res,await repo.duplicateInvoice(id(req),parse(duplicateSchema,req.body),actor(req,res)),201));
 router.post('/:id/issue',csrf,async(req,res)=>{parse(z.strictObject({}),req.body);versioned(res,await repo.issueInvoice(id(req),req.get('If-Match'),actor(req,res)));});
 router.post('/:id/irn',csrf,async(req,res)=>versioned(res,await repo.attachIrn(id(req),parse(irnSchema,req.body),req.get('If-Match'),actor(req,res))));
 router.post('/:id/cancel',csrf,async(req,res)=>versioned(res,await repo.cancelInvoice(id(req),parse(cancelSchema,req.body),req.get('If-Match'),actor(req,res))));

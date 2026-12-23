@@ -13,6 +13,7 @@ const required = [
   "0003_create_settings_tables.sql",
   "0004_create_master_tables.sql",
   "0005_create_invoice_tables.sql",
+  "0006_create_recurring_billing_tables.sql",
 ];
 
 interface MigrationRow extends RowDataPacket {

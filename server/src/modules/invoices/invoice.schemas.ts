@@ -3,13 +3,14 @@ import { masterId } from '../masters/masters.schemas.js';
 const date = z.iso.date().refine(v => v >= '1000-01-01' && v <= '9998-12-31');
 const text = (n:number) => z.string().trim().min(1).max(n);
 const decimal = (n:number) => z.string().regex(new RegExp(`^\\d{1,${n}}(?:\\.\\d{1,6})?$`));
+export const draftLineSchema = z.strictObject({serviceId:masterId.nullable(),description:text(2000),sacCode:z.string().regex(/^\d{4,6}$/).nullable(),unit:text(50),quantity:decimal(12).refine(v=>Number(v)>0),unitRate:decimal(14),discountAmount:decimal(14),taxRateId:masterId.nullable()});
 export const draftSchema = z.strictObject({
  customerId: masterId, documentType: z.enum(['ONE_TIME','BILLING_PERIOD']),
  invoiceDate: date, dueDate: date, poReference: text(200).nullable(),
  periodStart: date.nullable(), periodEnd: date.nullable(), currency: z.string().regex(/^[A-Z]{3}$/),
  fxRate: decimal(14).refine(v=>Number(v)>0).nullable(), fxRateDate: date.nullable().default(null), placeOfSupply: text(100).nullable(),
  taxTreatment: z.enum(["NON_GST","DOMESTIC","LUT_WITHOUT_IGST","IGST_PAID"]), bankAccountId: masterId.nullable(), notes: text(2000).nullable(), terms: text(2000).nullable(),
- lines: z.array(z.strictObject({serviceId:masterId.nullable(),description:text(2000),sacCode:z.string().regex(/^\d{4,6}$/).nullable(),unit:text(50),quantity:decimal(12).refine(v=>Number(v)>0),unitRate:decimal(14),discountAmount:decimal(14),taxRateId:masterId.nullable()})).max(100)
+ lines: z.array(draftLineSchema).max(100)
 }).superRefine((v,ctx)=>{
  if(v.currency==="INR" ? v.fxRate!==null||v.fxRateDate!==null : !v.fxRate||!v.fxRateDate||v.fxRateDate>v.invoiceDate) ctx.addIssue({code:"custom",path:["fxRate"],message:"Foreign currency requires positive rate and rate date no later than invoice date; INR requires neither"});
  if(v.dueDate<v.invoiceDate) ctx.addIssue({code:'custom',path:['dueDate'],message:'Due date precedes invoice date'});

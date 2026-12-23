@@ -1,7 +1,7 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
 const mock=vi.hoisted(()=>({execute:vi.fn()}));
 vi.mock('../src/database/transaction.js',()=>({withTransaction:(f:(c:unknown)=>unknown)=>f({execute:mock.execute})}));
-import {issueInvoice,saveDraft,cancelInvoice,formatInvoiceNumber,stateCode,preview} from '../src/modules/invoices/invoices.repository.js';
+import {issueInvoice,saveDraft,duplicateInvoice,cancelInvoice,formatInvoiceNumber,stateCode,preview} from '../src/modules/invoices/invoices.repository.js';
 const actor={userId:'1',requestId:'test-request'};
 const draft={customerId:'1',documentType:'ONE_TIME' as const,invoiceDate:'2026-12-23',dueDate:'2027-01-23',poReference:null,periodStart:null,periodEnd:null,currency:'INR',fxRate:null,fxRateDate:null,placeOfSupply:null,taxTreatment:'NON_GST' as const,bankAccountId:'1',notes:null,terms:null,lines:[{serviceId:null,description:'Service',sacCode:null,unit:'Hour',quantity:'2',unitRate:'100',discountAmount:'0',taxRateId:null}]};
 const company={legalName:'Test Company',billingAddress:'Pune',state:'Maharashtra',pin:'411001',country:'IN',gstRegistrationStatus:'UNREGISTERED',gstin:null,pan:null,cin:null,email:'test@example.invalid',phone:null,logoAssetId:null,signatureAssetId:null};
@@ -42,4 +42,21 @@ describe('Invoice transaction orchestration (mock SQL)',()=>{
  it('rejects editing an issued invoice',async()=>{current=header('ISSUED',2);await expect(saveDraft(draft,'1','"2"',actor)).rejects.toMatchObject({statusCode:409});expect(writes('UPDATE invoices')).toHaveLength(0);});
  it('cancels without reallocating or reusing document numbers',async()=>{current=header('ISSUED',2);expect((await cancelInvoice('1',{reason:'Test cancellation',cancellationReference:null},'"2"',actor)).status).toBe('CANCELLED');expect(writes('document_sequences')).toHaveLength(0);});
  it('validates supported invoice series length and canonical states',()=>{expect(()=>formatInvoiceNumber('LONGPREFIX','2026-27',1n,9)).toThrow();expect(stateCode('Maharashtra')).toBe('27');expect(stateCode('27')).toBe('27');expect(stateCode('MH')).toBeNull();});
+});
+
+describe('Recurring integration preserves invoice integrity',()=>{
+ it('locks linked draft customer, currency and period',async()=>{
+  current={...header(),billing_plan_id:'5',document_type:'BILLING_PERIOD',period_start:'2026-12-01',period_end:'2026-12-31'} as any;
+  await expect(saveDraft(draft,'1','"1"',actor)).rejects.toMatchObject({statusCode:409});
+  expect(writes('UPDATE invoices')).toHaveLength(0);
+ });
+ it('duplicates one-time invoice via draft path with source link and no number',async()=>{
+  await duplicateInvoice('1',{invoiceDate:'2026-12-24',dueDate:'2027-01-24',fxRate:null,fxRateDate:null},actor);
+  const sql=writes('INSERT INTO invoices')[0];
+  expect(sql[0]).toContain('billing_plan_id,source_invoice_id');expect(sql[1].slice(-2)).toEqual([null,'1']);
+  expect(writes('document_sequences')).toHaveLength(0);
+ });
+ it('rejects duplication of recurring invoice',async()=>{
+  current={...header(),document_type:'BILLING_PERIOD'};await expect(duplicateInvoice('1',{invoiceDate:'2026-12-24',dueDate:'2027-01-24',fxRate:null,fxRateDate:null},actor)).rejects.toMatchObject({statusCode:409});
+ });
 });

@@ -1,0 +1,8 @@
+Package 02 validation (Node.js 24.24.0, synthetic test configuration)
+Production TypeScript check: PASS
+Production build: PASS
+TEST verifier script TypeScript check: PASS
+Test Files  31 passed (31)
+Tests  364 passed (364)
+Duration  11.51s (import 57%, tests 36%, transform 5%, worker 2%)
+Live MariaDB verification not executed here.

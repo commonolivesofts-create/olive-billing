@@ -1,171 +1,62 @@
-# P05 Invoicing API contract v0.1.0-draft (for owner review, NOT APPROVED)
+# Package 01 Invoice API contract — implementation v0.2.0 (P05–P07)
+Baseline a0ffd5f; backend implementation handoff for Shahid/Rizwan. Supersedes v0.1 draft and both partial ZIPs. Acceptance remains pending joint live TEST verification. Owner/CA approval of real-world tax settings, historical numbering and IRP provider/key remains required; no automatic external portal integration.
 
-Status: **draft only, 19 December 2026**. No P05 implementation, migration, or contract approval is implied. Owners: Rizwan (frontend), Shahid backend agent (backend), owner/CA for business rules. Source scope: approved MVP-11, MVP-12, MVP-13 and MVP-14 in `docs/requirements/mvp-scope.md` and `docs/database/data-dictionary.md`. Endpoint paths, enum tokens, and validation rules below are proposed shapes only where marked; any field or behavior marked `TBD` requires owner/CA approval before implementation. Do not use this draft as production or integration authority.
+## Common
+Base `/api/v1/invoices`. Active session on every request; CSRF token and trusted origin/media type on all POST/PUT. Private/no-store. Standard project envelope. IDs are decimal strings; amounts are decimal strings; dates ISO. Detail/create/update/issue/cancel/IRN have ETag `"version"`; PUT, first issue, IRN and cancel require `If-Match`. Stale/missing version 412; invalid schema 422; business conflict 409; session 401; CSRF/origin 403. No client mutation automatic retries. JSON body limit 100 KB. No hard delete.
 
-## Scope boundary
-
-- **In P05:** invoice list/search (MVP-11); draft header create/edit (MVP-12); draft service lines (MVP-13); server-authoritative totals and preview for domestic, non-GST and approved export cases (MVP-14).
-- **Out of P05:** final FY numbering and issuance, immutable issued snapshots, cancellation (MVP-15); IRN/IRP (MVP-16); PDF storage/render/print and email delivery (MVP-17/18); billing plans and recurring cycles (MVP-19–23); payments and reconciliation (MVP-24/25); credit/debit notes (MVP-26/27); dashboards (MVP-28/29).
-- **Non-allocating drafts:** saving or previewing a draft must never allocate an invoice number. `invoiceNo` remains null/unassigned for P05 drafts; final numbering belongs to P06 after approval.
-
-## Proposed endpoint inventory
-
-Base path proposed for approval: `/api/v1/invoices`. All endpoints require an active P02 session. All mutation requests require the session CSRF token, trusted browser origin where sent, and `Content-Type: application/json`. Protected responses use `Cache-Control: private, no-store`. Standard envelopes, decimal strings, string IDs and UTC timestamps follow `docs/api-contracts/api-standards.md`.
-
-| Method | Path | Purpose | Success |
+| Method | Path | Input | Data |
 |---|---|---|---|
-| GET | `/api/v1/invoices` | List/search/filter invoices | 200, array + `meta.pagination` |
-| GET | `/api/v1/invoices/:id` | Read draft/detail with lines and totals | 200, direct invoice object + `ETag` |
-| POST | `/api/v1/invoices` | Create a draft header with optional lines | 201, direct invoice object |
-| PUT | `/api/v1/invoices/:id` | Replace an editable draft header and lines atomically | 200, direct invoice object, new `ETag` |
-| POST | `/api/v1/invoices/preview` | Stateless server calculation for draft preview; no persistence | 200, calculated object |
+| GET | / | query below | summary array + meta.pagination |
+| POST | /preview | draft object | {financialYear,lines,totals}, no persistence |
+| POST | / | draft object | detail, 201 |
+| GET | /:id | — | detail |
+| PUT | /:id | entire draft object | detail |
+| POST | /:id/issue | {} | detail, repeat returns existing issuance without new number |
+| POST | /:id/irn | IRP import object | detail |
+| POST | /:id/cancel | {reason,cancellationReference:null or string} | detail |
+| POST | /:id/pdf | {} | {id,sha256,url}, existing stored document reused |
+| GET | /:id/pdf?download=1 | — | authenticated application/pdf; omit download for browser print preview |
+| GET | /:id/emails | — | latest 100 delivery attempts |
+| POST | /:id/emails | email object | {deliveryKey,status} |
+| POST | /:id/emails/:key/reconcile | {status:"SENT" or "FAILED",reason} | {deliveryKey,status} |
 
-No delete, discard, issue, cancel, payment or note endpoint is included in P05. No separate line mutation endpoints are proposed; header and lines are saved together transactionally. Whether `preview` requires CSRF (it performs no write) and whether `If-Match` is required or optional on PUT are `TBD`.
+List: page default 1; limit default 25 max 100; search literal customer/invoice/reference substring; customerId; dateFrom/dateTo inclusive; financialYear; status DRAFT/PENDING_IRN/ISSUED/CANCELLED; paymentStatus UNPAID/NOT_APPLICABLE. Stable newest invoice date then id. Payment settlement states are P10, not falsely synthesized.
 
-## Authentication, concurrency and errors
-
-Reuse the shared P04/P03 behavior: inactive/missing session 401; invalid CSRF or untrusted origin 403; malformed JSON/body limits, media type 415 and schema failures 422 per API standards; unknown ID 404; rate limit 429; unexpected failure 500 with safe message. Financial preconditions:
-
-- Mutable draft reads provide `ETag`; proposed PUT uses `If-Match` and returns 412 `VERSION_CONFLICT` when stale. Exact ETag representation/version column is `TBD`.
-- Draft totals are always computed on the server from stored/request line inputs; client-supplied totals are rejected/ignored according to final validation decision.
-- No automatic mutation retries in clients. Request idempotency for draft POST/PUT is `TBD` (idempotency is mandated for issuance in P06, not yet specified for P05 drafts).
-
-## Invoice write object (POST / PUT)
-
-Fields are derived from `invoices`; exact nullability and enum tokens marked `TBD` need approval.
-
+## Draft request
 ```json
 {
-  "customerId": "1",
-  "billingPlanId": null,
-  "sourceInvoiceId": null,
-  "documentType": "<TBD>",
-  "invoiceDate": "2026-12-19",
-  "dueDate": "2027-01-18",
-  "poReference": null,
-  "periodStart": null,
-  "periodEnd": null,
-  "currency": "INR",
-  "fxRate": null,
-  "placeOfSupply": "<TBD>",
-  "taxTreatment": "<TBD>",
-  "bankAccountId": null,
-  "notes": null,
-  "terms": null,
-  "lines": []
+ "customerId":"1","documentType":"ONE_TIME","invoiceDate":"2026-12-23",
+ "dueDate":"2027-01-22","poReference":null,"periodStart":null,"periodEnd":null,
+ "currency":"INR","fxRate":null,"fxRateDate":null,"placeOfSupply":"Maharashtra",
+ "taxTreatment":"NON_GST","bankAccountId":"1","notes":null,"terms":null,
+ "lines":[{"serviceId":null,"description":"Consulting","sacCode":"998313","unit":"Hour","quantity":"2","unitRate":"100","discountAmount":"0","taxRateId":null}]
 }
 ```
+All listed keys required except fxRateDate defaults null. documentType ONE_TIME/BILLING_PERIOD; ordered period dates both present for billing period. Date due >= invoice date. INR requires null FX fields; foreign currency requires positive rate/date <= invoice date; currency matches customer/service. TaxTreatment NON_GST/DOMESTIC/LUT_WITHOUT_IGST/IGST_PAID. Bank required for issuance. Up to 100 lines subject to JSON limit; empty draft allowed. Description 1–2000, unit 1–50, SAC 4–6 digits or null; quantity max 12 integer/6 fractional digits positive, rate/discount max 14 integer/6 fractional digits nonnegative, discount <= gross. Active master references, effective tax date and selected tax master for GST. Unknown keys rejected. Registered-company NON_GST issue requires explicit active effective NON_GST rate per line.
 
-| Field | Contract status |
-|---|---|
-| customerId | Required string ID referencing existing customer; treatment of inactive customer/deleted master `TBD` |
-| billingPlanId / sourceInvoiceId | Nullable string IDs for future plan/source links; whether accepted/validated in P05 before P08/P06 `TBD` |
-| documentType | `TBD` enum token list for one-time versus billing-period invoice |
-| invoiceDate, dueDate | Required valid `YYYY-MM-DD`; whether dueDate may be before invoiceDate and defaulting from customer `dueDays` are `TBD` |
-| poReference, notes, terms | Nullable text; max lengths/requiredness `TBD` |
-| periodStart, periodEnd | Nullable dates; whether required for billing-period type and valid ordering `TBD` |
-| currency | Three-letter uppercase currency; allowed list and relationship to customer currency `TBD` |
-| fxRate | Nullable decimal string; required/optional rules and source/precision `TBD` |
-| placeOfSupply | `TBD`: representation (state/country code or fixed enum) and validation rules pending owner/CA |
-| taxTreatment | `TBD`: approved GST/export/non-GST token list and eligibility rules pending owner/CA |
-| bankAccountId | Nullable string ID referencing bank; whether required, default-bank fallback, and snapshot timing `TBD` |
-| lines | Array of service-line write objects; whether a draft may contain zero lines `TBD` |
-
-`financialYear` is derivable from invoiceDate or supplied per approved numbering rules (`TBD` in P05). Read-only response fields include `id`, `invoiceNo` (null for draft), `status`, computed totals, timestamps and any version/`ETag` metadata; writes must not accept them.
-
-## Service-line write object
-
-Fields derive from `invoice_lines`; server-derived amounts are read-only.
-
+Detail includes input fields, server id, invoiceNo null in DRAFT, status, version, financialYear, customerName, paymentStatus, lines with generated id/lineNo plus gstRate/subtotal/taxableAmount/cgstAmount/sgstUtgstAmount/igstAmount/lineTotal, totals object, immutable snapshot after issue, IRN summary when present, timestamps, cancel reason/reference. Preview returns same calculated values without IDs or numbering. Totals:
 ```json
-{
-  "serviceId": null,
-  "description": "Consulting services",
-  "sacCode": "998313",
-  "unit": "Hour",
-  "quantity": "2.000000",
-  "unitRate": "1000.000000",
-  "discountAmount": "0.000000",
-  "gstRate": "18.000000"
-}
+{"subtotal":"200.00","discountTotal":"0.00","taxableTotal":"200.00","cgstTotal":"0.00","sgstUtgstTotal":"0.00","igstTotal":"0.00","roundOff":"0.00","grandTotal":"200.00","totalInr":"200.00"}
 ```
+Exact 6-digit fixed point, half-up 2-digit line taxable amount and line tax, split total tax with first half rounded and remainder allocated to other half (deterministic odd-paisa handling); totals sum persisted line values, INR conversion half-up. No discretionary whole-rupee round-off. Domestic uses matching canonical full state names or numeric state codes and verified GSTIN state prefix, not free-text guessing. Export requires export customer and matching tax_settings treatment; LUT valid on invoice date. SEZ/custom place-of-supply exceptions blocked pending approved rules, not silently classified. Real statutory eligibility remains owner/CA responsibility.
 
-| Field | Contract status |
-|---|---|
-| serviceId | Nullable string ID on existing service; whether required/optional and snapshot behavior `TBD` |
-| description, sacCode, unit | Required/nullable and lengths follow approved line form; service-default copy rules `TBD` |
-| quantity, unitRate, discountAmount | Decimal strings, no scientific notation; allowed ranges/precision and negative/zero rules `TBD` (storage baseline: DECIMAL(20,6) money, DECIMAL(18,6) quantity) |
-| gstRate / tax-rate link | `TBD`: how selected tax rate maps to stored `gst_rate`, effective-date validation, treatment overrides and rounding scale; tax rate ID versus percentage must be finalized |
-| id, lineNo, taxableAmount, cgstAmount, sgstUtgstAmount, igstAmount, lineTotal | Response-only/server-derived; line ordering and whether client may send existing line IDs on PUT `TBD` |
+## Issue / IRN / cancel
+Issue locks invoice and current billing/sequence records in a single DB transaction. Uses P03 prefix/FY/padding (format PREFIX/YYYY-YY/number, <=16 characters). Existing history must agree with locked starting number/padding/prefix; draft/preview never allocate. Re-calculates against currently active masters, stores normalized lines, total and company/customer/bank/tax/billing snapshot, advances once; no cancellation number reuse. Confirm regulatory settings first (PENDING_CONFIRMATION blocks issuance). No edits to non-draft.
 
-## Response shape and totals
-
-Example shape only; all monetary values are decimal strings, exact scale pending rounding approval:
-
+When irnApplicability is APPLICABLE, issue reserves number and yields PENDING_IRN; no final PDF or email. Import:
 ```json
-{
-  "id": "1",
-  "invoiceNo": null,
-  "customerId": "1",
-  "documentType": "<TBD>",
-  "financialYear": "<TBD>",
-  "invoiceDate": "2026-12-19",
-  "dueDate": "2027-01-18",
-  "currency": "INR",
-  "fxRate": null,
-  "placeOfSupply": "<TBD>",
-  "taxTreatment": "<TBD>",
-  "bankAccountId": null,
-  "status": "DRAFT",
-  "lines": [],
-  "subtotal": "0.000000",
-  "discountTotal": "0.000000",
-  "taxableTotal": "0.000000",
-  "cgstTotal": "0.000000",
-  "sgstUtgstTotal": "0.000000",
-  "igstTotal": "0.000000",
-  "roundOff": "0.000000",
-  "grandTotal": "0.000000",
-  "totalInr": "0.000000",
-  "createdAt": "<UTC ISO>",
-  "updatedAt": "<UTC ISO>"
-}
+{"irn":"<64 hex characters>","ackNo":"123456","ackAt":"2026-12-23T12:00:00Z","signedQr":"<signed RS256 QR token>","signedResponse":"<official signed response>","verifiedAgainstApprovedIrp":true}
 ```
+Operator must verify actual IRP response/ack against invoice via approved process. Server separately verifies QR RSA signature with configured official PEM (`IRP_QR_PUBLIC_KEY_FILE` local env, no key bundled), then compares signed SellerGstin, BuyerGstin (URP when absent), DocNo, DocTyp INV, DocDt DD/MM/YYYY, Irn, TotInvVal (INR). Supported token mapping is JWT RS256 payload data object or JSON string; confirm against official provider fixture before enabling. Invalid/missing key, signature, claims or QR generation blocks release. Signed response and ack retained as operator-verified evidence; response itself is not independently signature-verified. QR generated directly from signed token, not arbitrary uploaded image. Applicable IRN cancellation requires externally verified cancellation/nonregistration reference. No portal call. Payment/adjustment constraints to be integrated in P10/P11 before those flows go live.
 
-`status: "DRAFT"` is proposed for P05; complete status enum and transitions belong with P06 approval. Server calculation of subtotal, discounts, taxable value, CGST/SGST/UTGST/IGST split, round-off, grand total and `totalInr` follows approved decision register items only. Preview returns the same calculated line/invoice fields without creating a record; whether preview persists nothing and whether it accepts unsaved master references follow final validation rules.
+## PDF and email
+PDFKit A4 multipage document generated and SHA-256 stored atomically upon release; snapshot includes branding asset IDs (existing immutable asset store). Logo/signature supported, 2 MiB and 4-million-pixel image limit; bundled DejaVu font supports common Latin/English invoice content, not all writing systems. File served only through active session, private/no-store; cancelled and pending release cannot download or send. Browser print using inline PDF. No public file paths.
 
-## List, search and pagination (MVP-11)
+Email request:
+```json
+{"deliveryKey":"0f00e513-09a9-4ebc-b055-3704e77fc0da","to":"customer@example.invalid","cc":[],"subject":"Invoice","message":"Please find the invoice attached."}
+```
+Max 5 CC; subject <=200 no CR/LF, body <=5000. Uses saved P03 SMTP host/account and encrypted password; STARTTLS required or TLS, certificate verification enabled. PDF attached automatically; SENT means SMTP acceptance (not inbox delivery). FAILED is explicit refusal; UNKNOWN or PENDING requires manual provider reconciliation, no unsafe automatic retry. Same UUID with same payload returns original state; explicit resend uses fresh UUID. Reconciliation requires reason and provider evidence; pending attempts must be at least 5 minutes old. No send on invoice issue. Email password never returned.
 
-Proposed query parameters; exact allowlist and sorting are `TBD`:
-
-| Query | Draft contract |
-|---|---|
-| page / limit | Standard pagination: page >= 1, limit 1–100, default 25 |
-| search | Trimmed literal substring against invoice number/customer name/reference as approved |
-| customerId | Optional string ID filter |
-| dateFrom / dateTo | Optional ISO dates; inclusive/exclusive behavior and invoice-vs-due date field `TBD` |
-| financialYear | Optional approved FY token format `TBD` |
-| status | Optional document status; P05 has DRAFT only, future statuses `TBD` |
-| paymentStatus | Optional filter; derivation values for P05/P10 `TBD` (no payment implementation exists yet) |
-| sortBy / sortOrder | Allowlisted fields, stable ID tie-break; exact list `TBD` |
-
-Array elements contain invoice summary fields with totals and status; `meta.pagination` uses the shared `{page,limit,totalRecords,totalPages,hasNextPage,hasPreviousPage}` shape. Empty result returns `[]` and `totalPages: 0`.
-
-## Unresolved approvals required before implementation
-
-| ID | Decision needed | Owner |
-|---|---|---|
-| P05-U01 | Company/owner GST registration, domestic CGST+SGST/UTGST vs IGST, non-GST and export/LUT applicability; place-of-supply representation and rules | Owner / CA |
-| P05-U02 | FX rules: currencies supported, rate source/date, required vs optional, precision and `totalInr` computation | Owner / CA |
-| P05-U03 | Rounding rules: per-line vs invoice level, tax split rounding, scale, half-up vs other mode, round-off sign and display | Owner / CA |
-| P05-U04 | Tax-rate selection/effective-date validation, treatment overrides, service default inheritance and whether stored line tax is rate snapshot | Owner / CA |
-| P05-U05 | Document type enum, period fields semantics, and whether billingPlanId/sourceInvoiceId are permitted in P05 before P06/P08 | Owner / backend |
-| P05-U06 | Draft numbering/series preview behavior (must not allocate), financialYear derivation and invoice number fields displayed on drafts | Owner / backend |
-| P05-U07 | Mapping/filter semantics for document status and payment status in P05 (including unknown future statuses) | Owner / backend |
-| P05-U08 | Draft editing semantics: full replacement vs line IDs, zero-line drafts, delete/discard policy, inactive customer/rates/bank behavior | Owner / backend |
-| P05-U09 | Concurrency/idempotency: ETag/version field and `If-Match` requirement, idempotency for draft create/update | Owner / backend |
-| P05-U10 | Proposed endpoint path and preview CSRF validation, request limits and exact field nullability/enum tokens in this document | Owner / both |
-
-## Explicitly not claimed
-
-No P05 source, migration `0005`, schema/grant script, tests or frontend implementation exists from this draft. No business formula, statutory treatment or approval is invented here. Implementation starts only after the above decisions and contract are approved and Git/database authorization is granted.
+## Acceptance gates
+Automated TypeScript, build and regression evidence recorded in validation note. Live MariaDB migration, runtime grants, actual SMTP send, official IRP fixture/key, PDF visual review and Rizwan browser integration remain environment-dependent gates. This is backend source handoff, not production approval.

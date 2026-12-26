@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "rootDir": "../..", "noEmit": true },
+  "include": ["verify-test.mts", "../../src/**/*.ts"],
+  "exclude": ["../../node_modules", "../../dist"]
+}

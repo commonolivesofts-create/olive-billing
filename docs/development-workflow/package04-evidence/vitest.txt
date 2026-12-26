@@ -1,0 +1,16 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> olive-billing-server@0.1.0 test
+> vitest run
+
+
+ RUN  v5.1.2 /workspace/scratch/099ac79252ff/baseline/server
+
+
+ Test Files  36 passed (36)
+      Tests  461 passed (461)
+   Start at  20:23:30
+   Duration  4.96s (import 53%, tests 32%, transform 13%, worker 2%)
+
+    Isolate  36 workers spawned · ~398ms startup each (spawn + environment, per file)
+             at least ~1.39s faster with isolate: false — reuses workers across files instead of one per file

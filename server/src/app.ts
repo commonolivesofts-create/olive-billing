@@ -12,6 +12,7 @@ import authRouter from "./modules/auth/auth.routes.js";
 import settingsRouter from "./modules/settings/settings.routes.js";
 import invoicesRouter from "./modules/invoices/invoices.routes.js";
 import billingPlansRouter from "./modules/billing-plans/billing-plans.routes.js";
+import reportsRouter from "./modules/reports/reports.routes.js";
 import mastersRouter from "./modules/masters/masters.routes.js";
 import { authSessionMiddleware } from "./modules/auth/auth-session.js";
 
@@ -44,6 +45,8 @@ app.use("/api/v1/settings", authSessionMiddleware, settingsRouter);
 app.use("/api/v1/masters", authSessionMiddleware, mastersRouter);
 app.use("/api/v1/invoices", authSessionMiddleware, invoicesRouter);
 app.use("/api/v1/billing-plans", authSessionMiddleware, billingPlansRouter);
+
+app.use("/api/v1/reports", authSessionMiddleware, reportsRouter);
 
 // Additional application API routes will be registered here
 // as their respective modules are implemented.

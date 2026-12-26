@@ -616,7 +616,7 @@ describe("Settings API service", () => {
       "/api/v1/settings/banks/2/default",
       expect.objectContaining({
         method: "PUT",
-        body: undefined,
+        body: "{}",
       }),
     );
     expect(
@@ -630,7 +630,7 @@ describe("Settings API service", () => {
     expect(deleted.data).toEqual({});
     expect(deleteMock).toHaveBeenCalledWith(
       "/api/v1/settings/banks/1",
-      expect.objectContaining({ method: "DELETE" }),
+      expect.objectContaining({ method: "DELETE", body: "{}" }),
     );
   });
 

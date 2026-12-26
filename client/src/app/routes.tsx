@@ -1,7 +1,6 @@
+import { Suspense } from "react";
 import { Link, Outlet, Route, Routes } from "react-router";
 import AccountControls from "../components/auth/AccountControls";
-
-import App from "../App";
 
 import AuthGuard from "../auth/AuthGuard";
 import { useAuth } from "../auth/useAuth";
@@ -13,10 +12,19 @@ import MobileNav from "../components/common/MobileNav";
 
 import AppLayout from "../layouts/AppLayout";
 
-import LoginPage from "../pages/auth/LoginPage";
-import ChangePasswordPage from "../pages/auth/ChangePasswordPage";
-import SettingsPage from "../pages/settings/SettingsPage";
-import MastersPage from "../pages/masters/MastersPage";
+import {
+  BILLING_PLAN_ROUTE_PAGES,
+  ChangePasswordPage,
+  HomePage,
+  ReportsPage,
+  InvoiceCreatePage,
+  InvoiceDetailPage,
+  InvoiceEditPage,
+  InvoiceListPage,
+  LoginPage,
+  MastersPage,
+  SettingsPage,
+} from "./routePages";
 
 import { ROUTE_PATHS } from "./routePaths";
 
@@ -66,7 +74,15 @@ function ProtectedLayout() {
       }
       footer={<AppFooter />}
     >
-      <Outlet />
+      <Suspense
+        fallback={
+          <main role="status" aria-live="polite" className="ui-page p-6">
+            Loading page…
+          </main>
+        }
+      >
+        <Outlet />
+      </Suspense>
     </AppLayout>
   );
 }
@@ -78,7 +94,15 @@ export default function AppRoutes() {
         path={ROUTE_PATHS.LOGIN}
         element={
           <AuthGuard access="guest">
-            <LoginPage />
+            <Suspense
+              fallback={
+                <main role="status" aria-live="polite" className="ui-page p-6">
+                  Loading page…
+                </main>
+              }
+            >
+              <LoginPage />
+            </Suspense>
           </AuthGuard>
         }
       />
@@ -90,7 +114,8 @@ export default function AppRoutes() {
           </AuthGuard>
         }
       >
-        <Route path={ROUTE_PATHS.HOME} element={<App />} />
+        <Route path={ROUTE_PATHS.HOME} element={<HomePage />} />
+        <Route path={ROUTE_PATHS.REPORTS} element={<ReportsPage />} />
 
         <Route
           path={ROUTE_PATHS.CHANGE_PASSWORD}
@@ -100,6 +125,32 @@ export default function AppRoutes() {
         <Route path={ROUTE_PATHS.SETTINGS} element={<SettingsPage />} />
         <Route path={ROUTE_PATHS.MASTERS} element={<MastersPage />} />
         <Route path={ROUTE_PATHS.CUSTOMERS} element={<MastersPage />} />
+        <Route path={ROUTE_PATHS.INVOICES} element={<InvoiceListPage />} />
+        <Route
+          path={ROUTE_PATHS.CREATE_INVOICE}
+          element={<InvoiceCreatePage />}
+        />
+        <Route
+          path={ROUTE_PATHS.INVOICE_DETAIL}
+          element={<InvoiceDetailPage />}
+        />
+        <Route path={ROUTE_PATHS.INVOICE_EDIT} element={<InvoiceEditPage />} />
+        <Route
+          path={ROUTE_PATHS.BILLING_PLANS}
+          element={<BILLING_PLAN_ROUTE_PAGES.list />}
+        />
+        <Route
+          path={ROUTE_PATHS.CREATE_BILLING_PLAN}
+          element={<BILLING_PLAN_ROUTE_PAGES.create />}
+        />
+        <Route
+          path={ROUTE_PATHS.BILLING_PLAN_DETAIL}
+          element={<BILLING_PLAN_ROUTE_PAGES.detail />}
+        />
+        <Route
+          path={ROUTE_PATHS.BILLING_PLAN_EDIT}
+          element={<BILLING_PLAN_ROUTE_PAGES.edit />}
+        />
       </Route>
 
       <Route path={ROUTE_PATHS.NOT_FOUND} element={<NotFoundPage />} />

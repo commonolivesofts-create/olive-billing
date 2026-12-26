@@ -1,0 +1,32 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { settlements, receiptSchema, noteInput, settlementSchema } from "../../api/settlements";
+import { clearCsrfToken, setCsrfToken } from "../../api/csrf";
+import { jsonResponse } from "./testServer";
+const key = crypto.randomUUID();
+const receipt = { requestKey: key, receiptDate: "2026-12-26", receivedAmount: "100.00", tdsAmount: "10.00", receivedInr: null, paymentMode: "BANK_TRANSFER", reference: "TEST", notes: null };
+const balance = { creditTotal: "0.00", debitTotal: "0.00", receivedTotal: "100.00", tdsTotal: "10.00", balance: "90.00", paymentStatus: "PARTIAL", overdue: true };
+const payment = { ...receipt, id: "2", invoiceId: "1", status: "ACTIVE", reversalDate: null, reversalReason: null, reversedAt: null, createdAt: "2026-12-26 10:00:00" };
+const draft = noteInput.parse({ type: "CREDIT", noteDate: "2026-12-26", reason: "TEST", lines: [{ invoiceLineId: "1", quantity: null, taxableAmount: "20.00", adjustTax: true }] });
+const totals = { taxableTotal: "20.00", taxTotal: "3.60", total: "23.60", lines: [] };
+const note = { ...totals, id: "3", invoiceId: "1", type: "CREDIT", noteNo: null, noteDate: draft.noteDate, reason: draft.reason, status: "DRAFT", version: 1, input: draft };
+function mock(data: unknown, status = 200) { const fetch = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(status, data))); vi.stubGlobal("fetch", fetch); setCsrfToken("csrf-fixture-token"); return fetch; }
+afterEach(() => { clearCsrfToken(); vi.unstubAllGlobals(); });
+describe("Package 03 settlement API", () => {
+ it("reads payment history and server balance", async () => { mock({payments:[payment],settlement:balance}); expect((await settlements.payments("1")).data.settlement).toEqual(balance); });
+ it("records receipt and TDS with unchanged request key on retry", async () => { const fetch=mock({payment,settlement:balance},201); await settlements.record("1",receipt); await settlements.record("1",receipt); expect(fetch.mock.calls[0][0]).toBe("/api/v1/invoices/1/payments"); expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(receipt); expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[0][1].body); });
+ it("accepts foreign receipt evidence",()=>{expect(receiptSchema.parse({...receipt,receivedInr:"8300.00",tdsAmount:"0"}).receivedInr).toBe("8300.00");});
+ it("rejects malformed money before sending",()=>{const fetch=mock({});expect(()=>settlements.record("1",{...receipt,receivedAmount:"1.001"})).toThrow();expect(fetch).not.toHaveBeenCalled();});
+ it("accepts full settlement and overdue flags",()=>{expect(settlementSchema.parse({...balance,balance:"0.00",paymentStatus:"PAID",overdue:false}).paymentStatus).toBe("PAID");});
+ it("reverses payment using reason and date",async()=>{const fetch=mock({payment:{...payment,status:"REVERSED"},settlement:balance});await settlements.reverse("1","2",{reversalDate:receipt.receiptDate,reason:"TEST reversal"});expect(fetch.mock.calls[0][0]).toBe("/api/v1/invoices/1/payments/2/reverse");});
+ it("previews server credit totals",async()=>{mock(totals);expect((await settlements.preview("1",draft)).data.total).toBe("23.60");});
+ it("rejects duplicate original lines",()=>{expect(noteInput.safeParse({...draft,lines:[draft.lines[0],draft.lines[0]]}).success).toBe(false);});
+ it("creates a credit draft",async()=>{const fetch=mock(note,201);await settlements.save("1",draft);expect(fetch.mock.calls[0][1].method).toBe("POST");});
+ it("updates draft with If-Match",async()=>{const fetch=mock(note);await settlements.save("1",draft,"3",'"1"');expect(new Headers(fetch.mock.calls[0][1].headers).get("If-Match")).toBe('"1"');});
+ it("blocks issue without version",()=>{const fetch=mock(note);expect(()=>settlements.issue("1","3",null)).toThrow();expect(fetch).not.toHaveBeenCalled();});
+ it("issues saved note with empty body",async()=>{const fetch=mock({...note,status:"ISSUED"});await settlements.issue("1","3",'"1"');expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({});});
+ it("creates debit draft",async()=>{const input={...draft,type:"DEBIT" as const};const fetch=mock({...note,type:"DEBIT",input},201);await settlements.save("1",input);expect(JSON.parse(fetch.mock.calls[0][1].body).type).toBe("DEBIT");});
+ it("rejects unverified IRN",()=>{const fetch=mock(note);expect(()=>settlements.irn("1","3",'"1"',{verifiedAgainstApprovedIrp:false})).toThrow();expect(fetch).not.toHaveBeenCalled();});
+ it("downloads private note PDF",async()=>{const fetch=vi.fn().mockResolvedValue(new Response(new Uint8Array([37,80,68,70]),{headers:{"Content-Type":"application/pdf"}}));vi.stubGlobal("fetch",fetch);expect(await settlements.pdf("1","3")).toBeInstanceOf(Blob);expect(fetch.mock.calls[0][0]).toBe("/api/v1/invoices/1/notes/3/pdf?download=1");});
+ it.each(["SENT","FAILED","UNKNOWN","PENDING"])("preserves email outcome %s",async(status)=>{mock({deliveryKey:key,status});expect((await settlements.send("1","3",{deliveryKey:key,to:"test@example.invalid",cc:[],subject:"TEST",message:"TEST"})).data.status).toBe(status);});
+ it("reconciles uncertain delivery",async()=>{const fetch=mock({deliveryKey:key,status:"SENT"});await settlements.reconcile("1","3",key,{status:"SENT",reason:"Provider evidence confirmed"});expect(fetch.mock.calls[0][0]).toBe(`/api/v1/invoices/1/notes/3/emails/${key}/reconcile`);});
+});

@@ -8,7 +8,7 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   reporter: "list",
-  outputDir: "./e2e/test-results-p04",
+  outputDir: "./e2e/test-results/p04",
   use: {
     baseURL: "http://127.0.0.1:4175",
     trace: "retain-on-failure",

@@ -31,14 +31,14 @@ export const NAVIGATION_ITEMS = [
   {
     id: "invoices",
     label: "Invoices",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.INVOICES,
+    enabled: true,
   },
   {
     id: "billing-plans",
     label: "Billing Plans",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.BILLING_PLANS,
+    enabled: true,
   },
   {
     id: "payments",
@@ -55,8 +55,8 @@ export const NAVIGATION_ITEMS = [
   {
     id: "reports",
     label: "Reports",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.REPORTS,
+    enabled: true,
   },
   {
     id: "settings",

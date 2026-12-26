@@ -241,6 +241,7 @@ export async function deleteBankAccount(bankId: string, signal?: AbortSignal) {
 
   return apiRequest(`/settings/banks/${validId}`, bankDeleteDataSchema, {
     method: "DELETE",
+    body: {},
     signal,
   });
 }
@@ -253,6 +254,7 @@ export async function setDefaultBankAccount(
 
   return apiRequest(`/settings/banks/${validId}/default`, bankDataSchema, {
     method: "PUT",
+    body: {},
     signal,
   });
 }

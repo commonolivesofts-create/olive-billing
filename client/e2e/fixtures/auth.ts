@@ -146,7 +146,10 @@ export async function mockAuthentication(
       "X-Request-Id": requestId,
     };
 
-    if (method === "GET" && /\/masters\/(customers|services|tax-rates)$/.test(path)) {
+    if (
+      method === "GET" &&
+      /\/masters\/(customers|services|tax-rates)$/.test(path)
+    ) {
       const pageParam = Number(url.searchParams.get("page") ?? "1");
       const limitParam = Number(url.searchParams.get("limit") ?? "25");
       return route.fulfill({

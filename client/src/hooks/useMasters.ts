@@ -35,18 +35,28 @@ export const mastersQueryKeys = {
   taxRateOptions: ["masters", "tax-rates", "options"] as const,
 };
 
-export function useMasterListQuery(kind: MasterKind, params: MasterListParams) {
+export function useMasterListQuery(kind: MasterKind, params: MasterListParams, allPages = false) {
   return useQuery({
-    queryKey: mastersQueryKeys.list(kind, params),
+    queryKey: [...mastersQueryKeys.list(kind, params), allPages],
     queryFn: async ({ signal }) => {
-      switch (kind) {
-        case "customers":
-          return listCustomers(params, signal);
-        case "services":
-          return listServices(params, signal);
-        case "tax-rates":
-          return listTaxRates(params, signal);
+      const load = (page: number) => {
+        const input = { ...params, page };
+        switch (kind) {
+          case "customers": return listCustomers(input, signal);
+          case "services": return listServices(input, signal);
+          case "tax-rates": return listTaxRates(input, signal);
+        }
+      };
+      const first = await load(params.page ?? 1);
+      if (!allPages) return first;
+      const data = [...first.data];
+      let result = first;
+      for (let page = (params.page ?? 1) + 1; result.pagination.hasNextPage; page++) {
+        if (page > 1000000) throw new Error("Master list exceeds supported pagination.");
+        result = await load(page);
+        data.push(...result.data);
       }
+      return { ...first, data };
     },
     placeholderData: keepPreviousData,
   });
@@ -55,19 +65,15 @@ export function useMasterListQuery(kind: MasterKind, params: MasterListParams) {
 export function useTaxRateOptionsQuery(enabled = true) {
   return useQuery({
     queryKey: mastersQueryKeys.taxRateOptions,
-    queryFn: async ({ signal }) =>
-      (
-        await listTaxRates(
-          {
-            page: 1,
-            limit: 100,
-            status: "all",
-            sortBy: "name",
-            sortOrder: "asc",
-          },
-          signal,
-        )
-      ).data,
+    queryFn: async ({ signal }) => {
+      const rows = [];
+      for (let page = 1; page <= 1000000; page++) {
+        const result = await listTaxRates({ page, limit: 100, status: "all", sortBy: "name", sortOrder: "asc" }, signal);
+        rows.push(...result.data);
+        if (!result.pagination.hasNextPage) return rows;
+      }
+      throw new Error("Tax rate list exceeds supported pagination.");
+    },
     enabled,
   });
 }

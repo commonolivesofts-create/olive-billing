@@ -3,8 +3,13 @@ import { mockAuthentication } from "./fixtures/auth";
 
 test.beforeEach(async ({ page }) => {
   await mockAuthentication(page);
+  await page.route("**/api/v1/reports/dashboard?*", route => {
+    const empty = {items:[],pagination:{page:1,limit:25,totalRecords:0,totalPages:0,hasNextPage:false,hasPreviousPage:false}};
+    return route.fulfill({json:{success:true,message:"OK",requestId:"report-fixture",data:{asOf:"2026-12-26",currencySummary:[],upcomingRenewals:empty,dueBillingPlans:empty,dueDrafts:empty,issuedInvoices:empty,unpaidInvoices:empty,overdueInvoices:empty}}});
+  });
 });
-const unavailable = ["Invoices", "Billing Plans", "Payments", "Reports"];
+const unavailable = ["Payments"];
+const available = ["Invoices", "Billing Plans", "Reports"];
 
 test("desktop dashboard and navigation reflect the approved foundation", async ({
   page,
@@ -20,7 +25,7 @@ test("desktop dashboard and navigation reflect the approved foundation", async (
     page.getByRole("heading", { name: "Dashboard", level: 1 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Technology Stack" }),
+    page.getByRole("heading", { name: "Currency summaries" }),
   ).toBeVisible();
   await expect(page.getByRole("contentinfo")).toBeVisible();
   const nav = page.getByRole("navigation", {
@@ -30,6 +35,16 @@ test("desktop dashboard and navigation reflect the approved foundation", async (
   await expect(
     nav.getByRole("link", { name: "Dashboard", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  for (const name of available) {
+  const item = nav.getByRole("link", { name, exact: true });
+
+  await expect(item).toBeVisible();
+  await expect(item).toHaveAttribute(
+    "href",
+    name === "Invoices" ? "/invoices" : name === "Reports" ? "/reports" : "/billing-plans",
+  );
+  await expect(item).not.toHaveAttribute("aria-disabled", "true");
+}
   for (const name of unavailable) {
     const item = nav.getByRole("link", {
       name: `${name} - Not yet available`,

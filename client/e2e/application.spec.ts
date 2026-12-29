@@ -8,8 +8,7 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({json:{success:true,message:"OK",requestId:"report-fixture",data:{asOf:"2026-12-26",currencySummary:[],upcomingRenewals:empty,dueBillingPlans:empty,dueDrafts:empty,issuedInvoices:empty,unpaidInvoices:empty,overdueInvoices:empty}}});
   });
 });
-const unavailable = ["Payments"];
-const available = ["Invoices", "Billing Plans", "Reports"];
+const available = ["Invoices", "Billing Plans", "Reports", "Payments"];
 
 test("desktop dashboard and navigation reflect the approved foundation", async ({
   page,
@@ -41,19 +40,10 @@ test("desktop dashboard and navigation reflect the approved foundation", async (
   await expect(item).toBeVisible();
   await expect(item).toHaveAttribute(
     "href",
-    name === "Invoices" ? "/invoices" : name === "Reports" ? "/reports" : "/billing-plans",
+    name === "Invoices" ? "/invoices" : name === "Reports" ? "/reports" : name === "Payments" ? "/payments" : "/billing-plans",
   );
   await expect(item).not.toHaveAttribute("aria-disabled", "true");
 }
-  for (const name of unavailable) {
-    const item = nav.getByRole("link", {
-      name: `${name} - Not yet available`,
-      exact: true,
-    });
-    await expect(item).toBeVisible();
-    await expect(item).toHaveAttribute("aria-disabled", "true");
-    expect(await item.getAttribute("href")).toBeNull();
-  }
   await expect(
     page.getByRole("button", { name: "Menu", exact: true }),
   ).toBeHidden();
@@ -170,4 +160,15 @@ test("dashboard reloads and unknown routes recover to home", async ({
   await expect(
     page.getByRole("heading", { name: "Dashboard", level: 1 }),
   ).toBeVisible();
+});
+
+test("Payments navigation opens the issued invoice selector", async ({ page }) => {
+  const pagination = {page:1,limit:25,totalRecords:0,totalPages:0,hasNextPage:false,hasPreviousPage:false};
+  await page.route("**/api/v1/invoices?*", route => route.fulfill({json:{success:true,message:"OK",requestId:"payments-fixture",data:[],meta:{pagination}}}));
+  await page.route("**/api/v1/masters/customers?*", route => route.fulfill({json:{success:true,message:"OK",requestId:"customers-fixture",data:[],meta:{pagination:{...pagination,limit:100}}}}));
+  await page.goto("/");
+  await page.getByRole("navigation", {name:"Primary navigation",exact:true}).getByRole("link", {name:"Payments",exact:true}).click();
+  await expect(page).toHaveURL(/\/payments$/);
+  await expect(page.getByRole("heading", {name:"Payments",level:1})).toBeVisible();
+  await expect(page.getByText("No issued invoices found.")).toBeVisible();
 });

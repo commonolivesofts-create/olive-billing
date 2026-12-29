@@ -43,8 +43,8 @@ export const NAVIGATION_ITEMS = [
   {
     id: "payments",
     label: "Payments",
-    path: null,
-    enabled: false,
+    path: ROUTE_PATHS.PAYMENTS,
+    enabled: true,
   },
   {
     id: "masters",

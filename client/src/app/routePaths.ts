@@ -13,6 +13,8 @@ export const ROUTE_PATHS = {
   CREATE_BILLING_PLAN: "/billing-plans/new",
   BILLING_PLAN_DETAIL: "/billing-plans/:id",
   BILLING_PLAN_EDIT: "/billing-plans/:id/edit",
+  PAYMENTS: "/payments",
+  PAYMENT_DETAIL: "/payments/:id",
   REPORTS: "/reports",
   NOT_FOUND: "*",
 } as const;

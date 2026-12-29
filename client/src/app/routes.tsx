@@ -17,6 +17,7 @@ import {
   ChangePasswordPage,
   HomePage,
   ReportsPage,
+  PaymentsPage,
   InvoiceCreatePage,
   InvoiceDetailPage,
   InvoiceEditPage,
@@ -115,6 +116,8 @@ export default function AppRoutes() {
         }
       >
         <Route path={ROUTE_PATHS.HOME} element={<HomePage />} />
+        <Route path={ROUTE_PATHS.PAYMENTS} element={<PaymentsPage />} />
+        <Route path={ROUTE_PATHS.PAYMENT_DETAIL} element={<PaymentsPage />} />
         <Route path={ROUTE_PATHS.REPORTS} element={<ReportsPage />} />
 
         <Route

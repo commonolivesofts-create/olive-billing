@@ -30,3 +30,5 @@ export const BILLING_PLAN_ROUTE_PAGES = {
 } as const;
 
 export const ReportsPage = lazy(() => import("../pages/reports/CustomerHistoryPage"));
+
+export const PaymentsPage = lazy(() => import("../pages/payments/PaymentsPage"));
